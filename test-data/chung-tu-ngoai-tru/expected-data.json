@@ -1,0 +1,37 @@
+{
+  "synthetic": true,
+  "mode": "built-in Imagegen",
+  "policyNumber": "HD-DEMO-001",
+  "memberCode": "MB-DEMO-001-SELF",
+  "patientName": "Nguyễn Văn An",
+  "birthDate": "1992-03-15",
+  "identityNumber": "DEMO-ID-A001",
+  "eventDate": "2026-10-15",
+  "treatmentType": "OUTPATIENT",
+  "providerName": "CƠ SỞ Y TẾ MÔ PHỎNG OCR DEMO",
+  "province": "Hà Nội",
+  "diagnosisCode": "J02.9",
+  "invoice": {
+    "template": "DEMO-01",
+    "series": "DEMO/26E",
+    "number": "00010001",
+    "date": "2026-10-15",
+    "taxCode": "MST-DEMO-001",
+    "total": 2500000,
+    "currency": "VND"
+  },
+  "documents": [
+    {
+      "file": "01_hoa-don.png",
+      "type": "INVOICE"
+    },
+    {
+      "file": "02_bang-ke.png",
+      "type": "COST_STATEMENT"
+    },
+    {
+      "file": "03_don-thuoc.png",
+      "type": "PRESCRIPTION"
+    }
+  ]
+}

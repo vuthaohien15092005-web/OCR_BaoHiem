@@ -1,0 +1,20 @@
+{
+  "name": "ocr-bao-hiem",
+  "version": "2.4.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check backend/api.js && node --check backend/auth.js && node --check backend/claims.js && node --check api-store.js && node --check portal-bootstrap.js && node --check login/login.js && node --check app.js && node --check staff-portal.js && node --check customer/customer.js && node --check backend/staff.js && node --check staff/staff.js && node --check backend/ocr.js && node --check backend/rules.js && node --check backend/rule-logic.js && node --check backend/mock-tax.js && node --check backend/decisions.js && node --check backend/document-validation.js",
+    "setup:db": "node backend/setup.js",
+    "test:integration": "node backend/integration-test.js",
+    "test:ocr:images": ".venv\\Scripts\\python.exe ocr/test_phone.py",
+    "test:ocr:integration": "node backend/ocr-integration-test.js",
+    "test:rules": "node backend/rules-test.js",
+    "test:rules:integration": "node backend/rules-integration-test.js",
+    "test:ocr:parser": ".venv\\Scripts\\python.exe ocr/test_extraction.py",
+    "test:decisions": "node backend/decisions-integration-test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

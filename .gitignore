@@ -1,0 +1,18 @@
+.env
+.local-accounts.txt
+node_modules/
+data/
+*.log
+test-results/
+.venv/
+ocr/models/
+__pycache__/
+*.pyc
+
+# Local secrets, database files and private prescription-based fixtures
+.env.*
+!.env.example
+*.mdf
+*.ldf
+*.bak
+test-data/rx02-cancelled/

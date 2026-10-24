@@ -1,0 +1,420 @@
+erDiagram
+    Person {
+        bigint PersonId PK
+        nvarchar FullName
+        date DateOfBirth
+        varchar IdentityNumber
+        varchar Phone
+        nvarchar Email
+        datetime2 CreatedAt
+    }
+    AppUser {
+        bigint UserId PK
+        bigint PersonId FK
+        nvarchar Username UK
+        varchar PasswordHash
+        varchar RoleCode
+        bit IsEnabled
+        datetime2 CreatedAt
+    }
+    Policy {
+        bigint PolicyId PK
+        varchar PolicyNumber UK
+        bigint OwnerUserId FK
+        bigint PolicyholderPersonId FK
+        date EffectiveDate
+        date ExpiryDate
+        datetime2 CreatedAt
+    }
+    PolicyStatusPeriod {
+        bigint PolicyStatusPeriodId PK
+        bigint PolicyId FK
+        varchar StatusCode
+        date ValidFrom
+        date ValidTo
+        nvarchar Reason
+    }
+    PolicyMember {
+        bigint PolicyMemberId PK
+        bigint PolicyId FK
+        bigint PersonId FK
+        varchar MemberNumber
+        varchar RelationshipCode
+        date CoverageStart
+        date CoverageEnd
+    }
+    DiseaseCode {
+        varchar DiseaseCode PK
+        nvarchar DiseaseName
+        bit IsChronic
+        bit IsDemo
+    }
+    HealthDeclaration {
+        bigint HealthDeclarationId PK
+        bigint PolicyMemberId FK
+        varchar DiseaseCode FK
+        nvarchar DeclarationText
+        date DeclaredOn
+        nvarchar SourceReference
+    }
+    RuleSet {
+        int RuleSetId PK
+        varchar VersionCode UK
+        nvarchar Description
+        smallint CommonWaitingDays
+        smallint SpecialWaitingDays
+        decimal OcrReviewThreshold
+        bit IsPublished
+        datetime2 CreatedAt
+    }
+    RuleDisease {
+        int RuleSetId FK
+        varchar DiseaseCode FK
+        varchar WaitingClass
+        bit IsExcluded
+        nvarchar ExclusionReason
+    }
+    RuleDefinition {
+        int RuleSetId FK
+        varchar RuleCode
+        varchar SourceRule
+        nvarchar RuleName
+        varchar FailureCode
+        varchar FailureRoute
+        tinyint Priority
+        nvarchar CustomerMessage
+    }
+    DocumentType {
+        varchar DocumentTypeCode PK
+        nvarchar DisplayName
+    }
+    DocumentRequirement {
+        int RuleSetId FK
+        varchar TreatmentType
+        varchar DocumentTypeCode FK
+        smallint MinimumCount
+    }
+    Claim {
+        bigint ClaimId PK
+        varchar ClaimNumber UK
+        bigint CustomerUserId FK
+        bigint PolicyId FK
+        bigint PolicyMemberId FK
+        bigint AssignedStaffId FK
+        varchar WorkflowStatus
+        varchar SettlementStage
+        int CurrentDataVersion
+        datetime2 CreatedAt
+        datetime2 SubmittedAt
+        datetime2 UpdatedAt
+        rowversion RowVer
+    }
+    ClaimSubmission {
+        bigint SubmissionId PK
+        bigint ClaimId FK
+        int SubmissionNo
+        int DataVersion
+        varchar DeclaredPolicyNumber
+        varchar DeclaredMemberNumber
+        nvarchar DeclaredFullName
+        varchar DeclaredIdentityNumber
+        varchar TreatmentType
+        date VisitDate
+        date AdmissionDate
+        date DischargeDate
+        nvarchar HospitalName
+        nvarchar Province
+        nvarchar DiagnosisText
+        decimal ClaimAmount
+        nvarchar PayeeName
+        varchar BankCode
+        nvarchar BankName
+        varchar BankAccountNumber
+        varchar ContactPhone
+        nvarchar ContactEmail
+        bigint SubmittedBy FK
+        datetime2 SubmittedAt
+    }
+    DocumentFile {
+        bigint DocumentFileId PK
+        bigint ClaimId FK
+        varchar DocumentTypeCode FK
+        bigint ReplacesFileId
+        nvarchar OriginalFileName
+        nvarchar StorageKey
+        varchar MimeType
+        bigint FileSizeBytes
+        binary Sha256
+        bigint UploadedBy FK
+        datetime2 UploadedAt
+    }
+    SubmissionDocument {
+        bigint SubmissionId
+        bigint DocumentFileId
+        bigint ClaimId
+    }
+    ExtractionRun {
+        bigint ExtractionRunId PK
+        bigint ClaimId
+        bigint DocumentFileId
+        varchar EngineType
+        varchar EngineVersion
+        varchar TemplateVersion
+        varchar StatusCode
+        decimal ConfidenceScore
+        nvarchar RawText
+        nvarchar RawResultJson
+        nvarchar ErrorMessage
+        datetime2 StartedAt
+        datetime2 CompletedAt
+    }
+    ExtractedField {
+        bigint ExtractedFieldId PK
+        bigint ExtractionRunId FK
+        varchar FieldCode
+        int OccurrenceNo
+        int PageNumber
+        nvarchar RawValue
+        nvarchar NormalizedValue
+        decimal ConfidenceScore
+        varchar ValueStatus
+        nvarchar BoundingBoxJson
+    }
+    ExtractedLineItem {
+        bigint ExtractedLineItemId PK
+        bigint ExtractionRunId FK
+        int LineNo
+        nvarchar Description
+        decimal Quantity
+        decimal UnitPrice
+        decimal LineAmount
+        varchar DiseaseCode
+        nvarchar SourceJson
+    }
+    FieldCorrection {
+        bigint FieldCorrectionId PK
+        bigint ExtractedFieldId FK
+        bigint PreviousCorrectionId FK
+        nvarchar OldValue
+        nvarchar NewValue
+        nvarchar Reason
+        bigint ChangedBy FK
+        datetime2 ChangedAt
+    }
+    EvaluationRun {
+        bigint EvaluationRunId PK
+        bigint ClaimId FK
+        bigint SubmissionId
+        int DataVersion
+        int RuleSetId FK
+        varchar StatusCode
+        varchar AutoRoute
+        varchar PrimaryIssueCode
+        nvarchar InputSnapshotJson
+        bigint TriggeredBy FK
+        datetime2 StartedAt
+        datetime2 CompletedAt
+    }
+    EvaluationDocument {
+        bigint EvaluationRunId
+        bigint ClaimId
+        bigint DocumentFileId
+        bigint ExtractionRunId
+        nvarchar EffectiveFieldsJson
+    }
+    EvaluationResult {
+        bigint EvaluationResultId PK
+        bigint EvaluationRunId
+        int RuleSetId
+        varchar RuleCode
+        varchar Outcome
+        nvarchar Details
+        nvarchar EvidenceJson
+    }
+    ComparisonResult {
+        bigint ComparisonResultId PK
+        bigint EvaluationRunId FK
+        varchar FieldCode
+        varchar LeftSource
+        nvarchar LeftReference
+        nvarchar LeftValue
+        varchar RightSource
+        nvarchar RightReference
+        nvarchar RightValue
+        varchar ResultCode
+        nvarchar Explanation
+    }
+    InvoiceSnapshot {
+        bigint InvoiceSnapshotId PK
+        bigint EvaluationRunId
+        bigint ClaimId
+        bigint DocumentFileId
+        varchar TemplateNumber
+        varchar Series
+        varchar InvoiceNumber
+        varchar SellerTaxCode
+        date InvoiceDate
+        nvarchar SellerName
+        nvarchar PatientName
+        decimal TotalAmount
+        varchar LookupCode
+    }
+    TaxVerification {
+        bigint TaxVerificationId PK
+        bigint InvoiceSnapshotId FK
+        varchar ModeCode
+        varchar StatusCode
+        uniqueidentifier RequestId UK
+        nvarchar ResponseJson
+        datetime2 CheckedAt
+    }
+    DuplicateMatch {
+        bigint DuplicateMatchId PK
+        bigint InvoiceSnapshotId FK
+        bigint MatchedInvoiceSnapshotId FK
+        varchar MatchedClaimStatus
+        nvarchar MatchBasisJson
+        datetime2 DetectedAt
+    }
+    StaffDecision {
+        bigint StaffDecisionId PK
+        bigint ClaimId
+        bigint EvaluationRunId
+        varchar ActionCode
+        nvarchar Reason
+        nvarchar CustomerMessage
+        bigint DecidedBy FK
+        datetime2 DecidedAt
+    }
+    SupplementRequest {
+        bigint SupplementRequestId PK
+        bigint ClaimId FK
+        bigint StaffDecisionId FK
+        varchar StatusCode
+        bigint ResponseSubmissionId
+        datetime2 RequestedAt
+        datetime2 RespondedAt
+    }
+    SupplementItem {
+        bigint SupplementItemId PK
+        bigint SupplementRequestId FK
+        varchar DocumentTypeCode FK
+        varchar IssueCode
+        nvarchar Instruction
+    }
+    Settlement {
+        bigint SettlementId PK
+        bigint ClaimId FK
+        bigint ConditionDecisionId FK
+        int VersionNo
+        decimal ApprovedAmount
+        char CurrencyCode
+        nvarchar PayeeName
+        varchar BankCode
+        nvarchar BankName
+        varchar BankAccountNumber
+        nvarchar CalculationNote
+        bigint EnteredBy FK
+        datetime2 EnteredAt
+        bit IsCurrent
+    }
+    PaymentAttempt {
+        bigint PaymentAttemptId PK
+        bigint ClaimId
+        bigint SettlementId
+        uniqueidentifier IdempotencyKey UK
+        varchar ModeCode
+        varchar StatusCode
+        varchar ProviderReference
+        nvarchar ResponseJson
+        bigint InitiatedBy FK
+        datetime2 StartedAt
+        datetime2 CompletedAt
+    }
+    ClaimEvent {
+        bigint ClaimEventId PK
+        bigint ClaimId FK
+        bigint ActorUserId FK
+        varchar EventType
+        varchar FromStatus
+        varchar ToStatus
+        varchar ReferenceType
+        bigint ReferenceId
+        nvarchar DetailsJson
+        datetime2 OccurredAt
+    }
+    NotificationOutbox {
+        bigint NotificationId PK
+        bigint ClaimId FK
+        bigint RecipientUserId FK
+        varchar EventKey
+        varchar ChannelCode
+        nvarchar Title
+        nvarchar Body
+        varchar DeliveryStatus
+        int AttemptCount
+        datetime2 CreatedAt
+        datetime2 SentAt
+        datetime2 ReadAt
+        nvarchar LastError
+    }
+    AppUser ||--o{ Claim : references
+    AppUser ||--o{ ClaimEvent : references
+    AppUser ||--o{ ClaimSubmission : references
+    AppUser ||--o{ DocumentFile : references
+    AppUser ||--o{ EvaluationRun : references
+    AppUser ||--o{ FieldCorrection : references
+    AppUser ||--o{ NotificationOutbox : references
+    AppUser ||--o{ PaymentAttempt : references
+    AppUser ||--o{ Policy : references
+    AppUser ||--o{ Settlement : references
+    AppUser ||--o{ StaffDecision : references
+    Claim ||--o{ ClaimEvent : references
+    Claim ||--o{ ClaimSubmission : references
+    Claim ||--o{ DocumentFile : references
+    Claim ||--o{ EvaluationRun : references
+    Claim ||--o{ NotificationOutbox : references
+    Claim ||--o{ Settlement : references
+    Claim ||--o{ SupplementRequest : references
+    ClaimSubmission ||--o{ EvaluationRun : references
+    ClaimSubmission ||--o{ SubmissionDocument : references
+    ClaimSubmission ||--o{ SupplementRequest : references
+    DiseaseCode ||--o{ HealthDeclaration : references
+    DiseaseCode ||--o{ RuleDisease : references
+    DocumentFile ||--o{ DocumentFile : references
+    DocumentFile ||--o{ EvaluationDocument : references
+    DocumentFile ||--o{ ExtractionRun : references
+    DocumentFile ||--o{ InvoiceSnapshot : references
+    DocumentFile ||--o{ SubmissionDocument : references
+    DocumentType ||--o{ DocumentFile : references
+    DocumentType ||--o{ DocumentRequirement : references
+    DocumentType ||--o{ SupplementItem : references
+    EvaluationRun ||--o{ ComparisonResult : references
+    EvaluationRun ||--o{ EvaluationDocument : references
+    EvaluationRun ||--o{ EvaluationResult : references
+    EvaluationRun ||--o{ InvoiceSnapshot : references
+    EvaluationRun ||--o{ StaffDecision : references
+    ExtractedField ||--o{ FieldCorrection : references
+    ExtractionRun ||--o{ EvaluationDocument : references
+    ExtractionRun ||--o{ ExtractedField : references
+    ExtractionRun ||--o{ ExtractedLineItem : references
+    FieldCorrection ||--o{ FieldCorrection : references
+    InvoiceSnapshot ||--o{ DuplicateMatch : references
+    InvoiceSnapshot ||--o{ TaxVerification : references
+    Person ||--o{ AppUser : references
+    Person ||--o{ Policy : references
+    Person ||--o{ PolicyMember : references
+    Policy ||--o{ Claim : references
+    Policy ||--o{ PolicyMember : references
+    Policy ||--o{ PolicyStatusPeriod : references
+    PolicyMember ||--o{ Claim : references
+    PolicyMember ||--o{ HealthDeclaration : references
+    RuleDefinition ||--o{ EvaluationResult : references
+    RuleSet ||--o{ DocumentRequirement : references
+    RuleSet ||--o{ EvaluationRun : references
+    RuleSet ||--o{ RuleDefinition : references
+    RuleSet ||--o{ RuleDisease : references
+    Settlement ||--o{ PaymentAttempt : references
+    StaffDecision ||--o{ Settlement : references
+    StaffDecision ||--o{ SupplementRequest : references
+    SupplementRequest ||--o{ SupplementItem : references
