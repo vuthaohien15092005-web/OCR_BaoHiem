@@ -8,7 +8,7 @@
  const date=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'—';
  const amount=v=>v==null?'Chưa xác định':new Intl.NumberFormat('vi-VN').format(v)+' ₫';
  const types={INVOICE:'Hóa đơn tài chính',COST_STATEMENT:'Bảng kê chi phí',PRESCRIPTION:'Đơn thuốc',DISCHARGE_SUMMARY:'Giấy ra viện'};
- const tabs=[{label:'Từ chối tự động',color:'red',desc:'Kết quả đánh dấu ban đầu cần nhân viên kiểm tra và xác nhận.',symbol:'⊘'},
+ const tabs=[{label:'Chờ xác nhận từ chối',color:'red',desc:'Kết quả đánh dấu ban đầu cần nhân viên kiểm tra và xác nhận.',symbol:'⊘'},
  {label:'Cần bổ sung',color:'amber',desc:'Theo dõi hồ sơ thiếu chứng từ hoặc cần chụp lại tài liệu.',symbol:'▧'},
  {label:'Chờ thẩm định',color:'green',desc:'Tiếp nhận, kiểm tra chứng từ và thẩm định điều kiện bảo hiểm.',symbol:'◉'},
  {label:'Chờ chi trả',color:'blue',desc:'Xác định số tiền và đối soát tài khoản sau khi đã duyệt điều kiện.',symbol:'↗'}];

@@ -15,9 +15,12 @@ Không cần npm install: backend dùng thư viện Node và .NET có sẵn trê
 5. Chạy node server.js và mở http://127.0.0.1:4173/login/.
 
 Kết nối dùng Windows Authentication của tiến trình backend, qua System.Data.SqlClient trong backend/sql.ps1.
+Backend tái sử dụng tối đa hai tiến trình PowerShell cho mỗi cấu hình kết nối. Các tiến trình nhận yêu cầu JSON theo từng dòng và dùng connection pooling của SqlClient, tránh khởi động PowerShell cho mỗi truy vấn. Mỗi yêu cầu vẫn đóng kết nối logic sau khi xử lý để không giữ giao dịch dở dang cho yêu cầu tiếp theo. Worker nghỉ quá 30 giây được thu hồi và tạo lại khi cần; yêu cầu lỗi/gián đoạn không được tự chạy lại để tránh ghi trùng dữ liệu.
 Nếu cần phương thức xác thực khác, cấu hình SQL_CONNECTION_STRING trong .env, tuyệt đối không đưa lên Git.
 Phần ứng dụng chỉ truyền câu SQL do backend định nghĩa cùng tham số; không có API chạy SQL tùy ý.
 Không cấu hình database ứng dụng là master.
+
+Kiểm tra kết nối và tính độc lập giữa các yêu cầu: `node backend/db-test.js`. Bao gồm dữ liệu Unicode, nhiều tập kết quả, truy vấn đồng thời, rollback sau lỗi và phục hồi khi tiến trình bị dừng. Không cần cài thêm package để dùng cơ chế pooling này.
 
 ## Tài khoản mẫu
 
