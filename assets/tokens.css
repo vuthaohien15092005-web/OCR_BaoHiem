@@ -1,0 +1,17 @@
+/* OCR_BaoHiem design tokens — shared by login, customer, staff. White, clean, trustworthy. No purple, no gradients. */
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
+:root{
+  --font:'Be Vietnam Pro','Segoe UI',system-ui,sans-serif;
+  --bg:#ffffff; --bg-soft:#f8fafc; --bg-sunken:#f1f5f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --faint:#94a3b8;
+  --line:#e2e8f0; --line-strong:#cbd5e1;
+  --brand:#0f766e; --brand-hover:#115e59; --brand-soft:#f0fdfa; --brand-line:#99f6e4;
+  --accent:#f59e0b; /* scan line, highlights only */
+  --ok:#15803d; --ok-soft:#f0fdf4; --warn:#b45309; --warn-soft:#fffbeb; --bad:#b91c1c; --bad-soft:#fef2f2; --info:#1d4ed8; --info-soft:#eff6ff;
+  --r-sm:8px; --r:12px; --r-lg:16px;
+  --sh-1:0 1px 2px rgba(15,23,42,.05); --sh-2:0 1px 3px rgba(15,23,42,.06),0 4px 12px rgba(15,23,42,.05); --sh-3:0 12px 32px rgba(15,23,42,.10);
+  --ease:cubic-bezier(.2,.7,.2,1); --t-fast:120ms; --t:200ms;
+}
+@keyframes ob-fade-up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ob-scan{0%{transform:translateY(-100%)}100%{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}

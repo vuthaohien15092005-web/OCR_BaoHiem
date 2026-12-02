@@ -12,7 +12,10 @@
     "test:rules": "node backend/rules-test.js",
     "test:rules:integration": "node backend/rules-integration-test.js",
     "test:ocr:parser": ".venv\\Scripts\\python.exe ocr/test_extraction.py",
-    "test:decisions": "node backend/decisions-integration-test.js"
+    "test:decisions": "node backend/decisions-integration-test.js",
+    "test:benefit": "node backend/benefit-test.js",
+    "test:settlement": "node backend/settlement-integration-test.js",
+    "dev": "node --watch server.js"
   },
   "engines": {
     "node": ">=22"

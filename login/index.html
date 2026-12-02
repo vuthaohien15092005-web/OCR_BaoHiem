@@ -1,22 +1,73 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#983c46"><title>Đăng nhập · ClaimDesk</title><link rel="icon" type="image/png" href="/assets/insurance-logo.png"><link rel="stylesheet" href="/login/login.css"></head>
-<body><main class="login-layout">
- <section class="story" aria-label="Giới thiệu ClaimDesk">
-  <a class="brand" href="/login/"><img class="insurance-logo" src="/assets/insurance-logo.png" alt="" width="56" height="56"><span>ClaimDesk<small>CỔNG QUYỀN LỢI BẢO HIỂM</small></span></a>
-  <div class="story-content"><p class="eyebrow">ĐỒNG HÀNH CÙNG BẠN</p><h1>An tâm chăm sóc.<br>Thuận tiện yêu cầu<br><em>quyền lợi.</em></h1><p class="intro">Gửi chứng từ và theo dõi hồ sơ bảo hiểm của bạn trong một không gian riêng.</p>
-   <div class="journey"><div class="journey-icon" aria-hidden="true">✓</div><div><strong>Mỗi yêu cầu, một hành trình rõ ràng</strong><p>Gửi hồ sơ · Cập nhật chứng từ · Theo dõi kết quả</p></div></div>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="Đăng nhập OCR_BaoHiem: chụp hóa đơn, đối chiếu quyền lợi bảo hiểm sức khỏe và nhận tiền bồi thường từng phần.">
+<title>Đăng nhập · OCR_BaoHiem</title>
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/login/login.css">
+</head>
+<body>
+<main class="login-layout">
+ <section class="story" aria-label="Giới thiệu OCR_BaoHiem">
+  <a class="brand" href="/login/"><img src="/assets/logo.svg" alt="" width="40" height="40"><span>OCR_BaoHiem<small>Cổng quyền lợi bảo hiểm sức khỏe</small></span></a>
+
+  <div class="story-content">
+   <h1>Chụp hóa đơn, đối chiếu quyền lợi, <em>nhận tiền từng phần.</em></h1>
+   <p class="intro">Khoản nào đã rõ được chi trả trước. Khoản nào còn thiếu giấy tờ, bạn chỉ cần bổ sung đúng khoản đó.</p>
+
+   <div class="illustration" aria-hidden="true">
+    <div class="receipt">
+     <div class="receipt-head"><span class="r-title"></span><span class="r-chip">HĐ</span></div>
+     <div class="r-row"><span class="r-line w70"></span><span class="r-amt"></span><i class="r-tick t1"></i></div>
+     <div class="r-row"><span class="r-line w55"></span><span class="r-amt"></span><i class="r-tick t2"></i></div>
+     <div class="r-row"><span class="r-line w62"></span><span class="r-amt"></span><i class="r-tick t3"></i></div>
+     <div class="r-row r-total"><span class="r-line w40"></span><span class="r-amt big"></span></div>
+     <span class="scan-line"></span>
+    </div>
+    <div class="chips">
+     <div class="pay-chip paid"><span class="dot"></span><span><strong>Đợt 1</strong><small>800.000 ₫ · Đã nhận</small></span></div>
+     <div class="pay-chip pending"><span class="dot"></span><span><strong>Đợt 2</strong><small>200.000 ₫ · Chờ bổ sung</small></span></div>
+    </div>
+   </div>
+
+   <ol class="steps">
+    <li><span>1</span>Chụp hóa đơn</li>
+    <li><span>2</span>Đối chiếu quyền lợi</li>
+    <li><span>3</span>Nhận tiền từng phần</li>
+   </ol>
   </div>
-  <div class="story-footer"><span class="status-dot"></span>Hệ thống hỗ trợ xét duyệt bảo hiểm sức khỏe</div>
+
+  <p class="story-footer"><span class="status-dot"></span>Hệ thống hỗ trợ xét duyệt bảo hiểm sức khỏe</p>
  </section>
- <section class="signin"><div class="form-wrap"><div class="mobile-brand"><img class="insurance-logo" src="/assets/insurance-logo.png" alt="" width="56" height="56"> ClaimDesk</div><div class="lock-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></div><p class="eyebrow form-eyebrow">CHÀO MỪNG TRỞ LẠI</p><h2>Đăng nhập tài khoản</h2><p class="subtitle">Truy cập hợp đồng và hồ sơ bồi thường của bạn.</p>
-  <form id="login-form">
-   <label for="username">Tên đăng nhập</label><input id="username" name="username" autocomplete="username" maxlength="100" placeholder="Nhập tên đăng nhập" required autofocus>
-   <div class="password-label"><label for="password">Mật khẩu</label><span>Phân biệt chữ hoa, chữ thường</span></div>
-   <div class="password-wrap"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" placeholder="Nhập mật khẩu" required><button id="toggle-password" type="button" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button></div>
-   <p id="login-error" class="error" role="alert" hidden></p>
-   <button type="submit" class="submit" id="login-button"><span>Đăng nhập</span><span aria-hidden="true">→</span></button>
-  </form>
-  <div class="help"><strong>Bạn chưa có tài khoản?</strong><p>Liên hệ người quản trị dự án để được cấp hoặc đặt lại tài khoản.</p></div>
-  <p class="privacy"><span aria-hidden="true">◇</span> Thông tin hồ sơ được truy cập theo tài khoản đăng nhập.</p>
- </div><footer>ClaimDesk <span>·</span> Phiên bản đồ án với dữ liệu mô phỏng</footer></section>
-</main><script src="/login/login.js"></script></body></html>
+
+ <section class="signin">
+  <div class="form-card">
+   <div class="mobile-brand"><img src="/assets/logo.svg" alt="" width="36" height="36"><span>OCR_BaoHiem</span></div>
+   <p class="mobile-value">Chụp hóa đơn → đối chiếu quyền lợi → nhận tiền từng phần.</p>
+   <h2>Đăng nhập</h2>
+   <p class="subtitle">Truy cập hợp đồng và hồ sơ bồi thường của bạn.</p>
+   <form id="login-form">
+    <div class="field">
+     <label for="username">Tên đăng nhập</label>
+     <input id="username" name="username" autocomplete="username" maxlength="100" placeholder="Nhập tên đăng nhập" required autofocus>
+    </div>
+    <div class="field">
+     <div class="password-label"><label for="password">Mật khẩu</label><span>Phân biệt chữ hoa, chữ thường</span></div>
+     <div class="password-wrap"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" placeholder="Nhập mật khẩu" required><button id="toggle-password" type="button" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button></div>
+    </div>
+    <p id="login-error" class="error" role="alert" hidden></p>
+    <button type="submit" class="submit" id="login-button"><span>Đăng nhập</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+   </form>
+   <div class="help"><strong>Chưa có tài khoản?</strong> Liên hệ người quản trị dự án để được cấp hoặc đặt lại tài khoản.</div>
+  </div>
+  <p class="privacy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Thông tin hồ sơ chỉ hiển thị theo tài khoản đăng nhập.</p>
+  <footer>OCR_BaoHiem <span>·</span> Phiên bản đồ án với dữ liệu mô phỏng</footer>
+ </section>
+</main>
+<script src="/login/login.js"></script>
+</body>
+</html>

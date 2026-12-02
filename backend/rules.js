@@ -3,12 +3,13 @@ const {query}=require('./db');
 const {fail}=require('./claims');
 const logic=require('./rule-logic'),tax=require('./mock-tax');
 // Latest extraction and latest correction only, for the current submission of each claim.
-const otherInvoices=`SELECT c.ClaimId,c.ClaimNumber,c.WorkflowStatus,d.DocumentFileId,
+const otherInvoices=`SELECT c.ClaimId,c.ClaimNumber,CASE WHEN paid.ClaimId IS NOT NULL THEN 'PAID' ELSE c.WorkflowStatus END WorkflowStatus,d.DocumentFileId,
  MAX(CASE WHEN f.FieldCode='TEMPLATE_NUMBER' THEN f.NormalizedValue END) TemplateNumber,
  MAX(CASE WHEN f.FieldCode='SERIES' THEN f.NormalizedValue END) Series,
  MAX(CASE WHEN f.FieldCode='INVOICE_NUMBER' THEN f.NormalizedValue END) InvoiceNumber,
  MAX(CASE WHEN f.FieldCode='SELLER_TAX_CODE' THEN f.NormalizedValue END) SellerTaxCode
  FROM ins.Claim c
+ OUTER APPLY(SELECT TOP(1) ClaimId FROM ins.PaymentAttempt p WHERE p.ClaimId=c.ClaimId AND p.StatusCode='SUCCEEDED')paid
  CROSS APPLY(SELECT TOP(1) SubmissionId FROM ins.ClaimSubmission WHERE ClaimId=c.ClaimId ORDER BY SubmissionNo DESC)s
  JOIN ins.SubmissionDocument sd ON sd.SubmissionId=s.SubmissionId
  JOIN ins.DocumentFile d ON d.DocumentFileId=sd.DocumentFileId AND d.DocumentTypeCode='INVOICE'
@@ -16,12 +17,25 @@ const otherInvoices=`SELECT c.ClaimId,c.ClaimNumber,c.WorkflowStatus,d.DocumentF
  JOIN ins.ExtractedField ef ON ef.ExtractionRunId=e.ExtractionRunId
  OUTER APPLY(SELECT TOP(1) NewValue,FieldCorrectionId FROM ins.FieldCorrection WHERE ExtractedFieldId=ef.ExtractedFieldId ORDER BY FieldCorrectionId DESC)fc
  CROSS APPLY(SELECT ef.FieldCode,CASE WHEN fc.FieldCorrectionId IS NOT NULL THEN fc.NewValue ELSE ef.NormalizedValue END NormalizedValue)f
- WHERE NOT EXISTS(SELECT 1 FROM OPENJSON(e.RawResultJson,'$.fields') WITH(code varchar(60),alternatives nvarchar(max) AS JSON) a WHERE a.code=ef.FieldCode AND (SELECT COUNT(*) FROM OPENJSON(a.alternatives))>1 AND fc.FieldCorrectionId IS NULL) AND c.ClaimId<>@cid AND c.WorkflowStatus NOT IN('REJECTED','DRAFT') AND e.StatusCode='SUCCEEDED' AND ef.ValueStatus<>'INVALID'
- GROUP BY c.ClaimId,c.ClaimNumber,c.WorkflowStatus,d.DocumentFileId
+ WHERE NOT EXISTS(SELECT 1 FROM OPENJSON(e.RawResultJson,'$.fields') WITH(code varchar(60),alternatives nvarchar(max) AS JSON) a WHERE a.code=ef.FieldCode AND (SELECT COUNT(*) FROM OPENJSON(a.alternatives))>1 AND fc.FieldCorrectionId IS NULL) AND c.ClaimId<>@cid AND (paid.ClaimId IS NOT NULL OR c.WorkflowStatus NOT IN('REJECTED','DRAFT')) AND e.StatusCode='SUCCEEDED' AND ef.ValueStatus<>'INVALID'
+ GROUP BY c.ClaimId,c.ClaimNumber,c.WorkflowStatus,paid.ClaimId,d.DocumentFileId
  HAVING COUNT(DISTINCT CASE WHEN f.FieldCode='TEMPLATE_NUMBER' THEN f.NormalizedValue END)=1
  AND COUNT(DISTINCT CASE WHEN f.FieldCode='SERIES' THEN f.NormalizedValue END)=1
  AND COUNT(DISTINCT CASE WHEN f.FieldCode='INVOICE_NUMBER' THEN f.NormalizedValue END)=1
- AND COUNT(DISTINCT CASE WHEN f.FieldCode='SELLER_TAX_CODE' THEN f.NormalizedValue END)=1`;
+ AND COUNT(DISTINCT CASE WHEN f.FieldCode='SELLER_TAX_CODE' THEN f.NormalizedValue END)=1
+ UNION
+ SELECT c.ClaimId,c.ClaimNumber,'PAID',i.DocumentFileId,i.TemplateNumber,i.Series,i.InvoiceNumber,i.SellerTaxCode
+ FROM ins.PaymentAttempt p JOIN ins.Settlement st ON st.SettlementId=p.SettlementId
+ JOIN ins.StaffDecision d ON d.StaffDecisionId=st.ConditionDecisionId
+ JOIN ins.InvoiceSnapshot i ON i.EvaluationRunId=d.EvaluationRunId
+ JOIN ins.Claim c ON c.ClaimId=p.ClaimId
+ WHERE p.StatusCode='SUCCEEDED' AND c.ClaimId<>@cid`;
+
+const matchingInvoice=`UPPER(LTRIM(RTRIM(i.TemplateNumber))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.TemplateNumber))) COLLATE Latin1_General_100_BIN2 AND
+ UPPER(LTRIM(RTRIM(i.Series))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.Series))) COLLATE Latin1_General_100_BIN2 AND
+ UPPER(LTRIM(RTRIM(i.InvoiceNumber))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.InvoiceNumber))) COLLATE Latin1_General_100_BIN2 AND
+ UPPER(LTRIM(RTRIM(i.SellerTaxCode))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.SellerTaxCode))) COLLATE Latin1_General_100_BIN2
+ AND LEN(i.TemplateNumber)>0 AND LEN(i.Series)>0 AND LEN(i.InvoiceNumber)>0 AND LEN(i.SellerTaxCode)>0`;
 async function evaluate(number,user=null,options={}){
  if(user&&!['STAFF','ASSESSOR','ADMIN'].includes(user.role))fail('Chỉ nhân viên thẩm định được chạy bộ quy tắc.',403);
  const sets=await query(`DECLARE @cid bigint=(SELECT ClaimId FROM ins.Claim WHERE ClaimNumber=@number),@sid bigint,@set int;
@@ -86,12 +100,8 @@ async function evaluate(number,user=null,options={}){
  -- Recheck duplicates inside the serialization lock: never trust a stale client/JS decision.
  SELECT * INTO #other FROM (`+otherInvoices+`)o;
  SELECT DISTINCT i.InvoiceSnapshotId,o.ClaimId,o.ClaimNumber,o.WorkflowStatus,o.DocumentFileId INTO #matches
- FROM ins.InvoiceSnapshot i JOIN #other o ON
- UPPER(LTRIM(RTRIM(i.TemplateNumber))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.TemplateNumber))) COLLATE Latin1_General_100_BIN2 AND
- UPPER(LTRIM(RTRIM(i.Series))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.Series))) COLLATE Latin1_General_100_BIN2 AND
- UPPER(LTRIM(RTRIM(i.InvoiceNumber))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.InvoiceNumber))) COLLATE Latin1_General_100_BIN2 AND
- UPPER(LTRIM(RTRIM(i.SellerTaxCode))) COLLATE Latin1_General_100_BIN2=UPPER(LTRIM(RTRIM(o.SellerTaxCode))) COLLATE Latin1_General_100_BIN2
- WHERE i.EvaluationRunId=@eid AND LEN(i.TemplateNumber)>0 AND LEN(i.Series)>0 AND LEN(i.InvoiceNumber)>0 AND LEN(i.SellerTaxCode)>0;
+ FROM ins.InvoiceSnapshot i JOIN #other o ON `+matchingInvoice+`
+ WHERE i.EvaluationRunId=@eid;
  UPDATE ins.EvaluationResult SET Outcome=CASE WHEN EXISTS(SELECT 1 FROM #matches WHERE WorkflowStatus='PAID') THEN 'FAIL' WHEN @complete=1 THEN 'PASS' ELSE 'UNKNOWN' END,
  Details=CASE WHEN EXISTS(SELECT 1 FROM #matches WHERE WorkflowStatus='PAID') THEN N'Hóa đơn trùng hồ sơ đã chi trả.' WHEN @complete=1 THEN N'Không trùng hóa đơn hồ sơ đã chi trả.' ELSE N'Chưa đủ bốn khóa để kiểm tra trùng.' END,
  EvidenceJson=(SELECT ClaimNumber,WorkflowStatus,DocumentFileId FROM #matches WHERE WorkflowStatus='PAID' FOR JSON PATH)
@@ -101,9 +111,10 @@ async function evaluate(number,user=null,options={}){
  EvidenceJson=(SELECT ClaimNumber,WorkflowStatus,DocumentFileId FROM #matches WHERE WorkflowStatus<>'PAID' FOR JSON PATH)
  WHERE EvaluationRunId=@eid AND RuleCode='R4_1_OPEN';
  INSERT ins.DuplicateMatch(InvoiceSnapshotId,MatchedInvoiceSnapshotId,MatchedClaimStatus,MatchBasisJson)
- SELECT m.InvoiceSnapshotId,old.InvoiceSnapshotId,m.WorkflowStatus,N'{"keys":["TemplateNumber","Series","InvoiceNumber","SellerTaxCode"]}'
+ SELECT DISTINCT m.InvoiceSnapshotId,old.InvoiceSnapshotId,m.WorkflowStatus,N'{"keys":["TemplateNumber","Series","InvoiceNumber","SellerTaxCode"]}'
  FROM #matches m CROSS APPLY(SELECT TOP(1) i.InvoiceSnapshotId FROM ins.InvoiceSnapshot i JOIN ins.EvaluationRun e ON e.EvaluationRunId=i.EvaluationRunId JOIN ins.Claim c ON c.ClaimId=i.ClaimId
- WHERE i.ClaimId=m.ClaimId AND i.DocumentFileId=m.DocumentFileId AND e.DataVersion=c.CurrentDataVersion ORDER BY i.InvoiceSnapshotId DESC)old;
+ WHERE i.ClaimId=m.ClaimId AND i.DocumentFileId=m.DocumentFileId
+ ORDER BY CASE WHEN e.DataVersion=c.CurrentDataVersion THEN 0 ELSE 1 END,i.InvoiceSnapshotId DESC)old;
  SELECT TOP(1) @route=d.FailureRoute,@issue=d.FailureCode FROM ins.EvaluationResult r JOIN ins.RuleDefinition d ON d.RuleSetId=r.RuleSetId AND d.RuleCode=r.RuleCode
  WHERE r.EvaluationRunId=@eid AND r.Outcome='FAIL' ORDER BY d.Priority,d.RuleCode;
  IF @route IS NULL BEGIN
@@ -128,4 +139,4 @@ async function evaluate(number,user=null,options={}){
  complete:invoices.length&&invoices.every(i=>tax.keys.every(k=>i[k]))?1:0}).catch(e=>{if(/Claim changed|Rules busy/.test(e.message))fail('Hồ sơ vừa thay đổi hoặc đang được xử lý. Hãy tải lại rồi đối chiếu lại.',409);throw e;});
  return saved[0][0];
 }
-module.exports={evaluate,otherInvoices};
+module.exports={evaluate,otherInvoices,matchingInvoice};

@@ -2,6 +2,7 @@
 import os
 os.environ.setdefault("OMP_THREAD_LIMIT","2")
 import sys,json,math,re,base64,io,warnings
+from decimal import Decimal
 from pathlib import Path
 import numpy as np
 import cv2
@@ -9,7 +10,7 @@ from PIL import Image,ImageOps,UnidentifiedImageError
 import pillow_heif
 import tesserocr
 from tesserocr import PSM,OEM,RIL
-from extract_fields import parse,line_items,VERSION,fold
+from extract_fields import check_total,fold,line_items,normalize,parse,recover_series,table_rows,VERSION
 
 pillow_heif.register_heif_opener()
 Image.MAX_IMAGE_PIXELS=45_000_000
@@ -120,6 +121,43 @@ def deskew(gray):
  matrix[0,2]+=nw/2-w/2;matrix[1,2]+=nh/2-h/2
  return cv2.warpAffine(gray,matrix,(nw,nh),flags=cv2.INTER_CUBIC,borderValue=255),round(angle,2)
 
+def small_text_scale(gray):
+ # Estimate glyph height from dark connected components. Ignore speckles,
+ # rules, and paper edges. A page with little text still gets a size check.
+ edge=max(gray.shape)
+ _,ink=cv2.threshold(gray,0,255,cv2.THRESH_BINARY_INV|cv2.THRESH_OTSU)
+ _,_,stats,_=cv2.connectedComponentsWithStats(ink,connectivity=8)
+ _,_,width,height,area=stats[1:].T
+ glyphs=(height>=6)&(height<=75)&(width>=2)&(width<=1.6*height)&(area>=.15*width*height)&(area>=12)
+ glyph_height=float(np.median(height[glyphs])) if np.count_nonzero(glyphs)>=24 else None
+ if edge>=1200 and (glyph_height is None or glyph_height>=18):return 1
+ text_scale=math.ceil(28/glyph_height) if glyph_height else 1
+ return min(4,max(2,text_scale,math.ceil(2000/edge)))
+
+def retry_cost_table(image,sources,total,page):
+ if not total.get("box"):return []
+ bottom=total["box"][1]
+ headers=[]
+ for source in sources:
+  for line in table_rows(source):
+   text=fold(line["text"])
+   if re.search(r"\b(?:stt|ten\s*(?:dich\s*vu|hang)|dich\s*vu)\b",text) and re.search(r"\b(?:sl|don|thanh|luong)\b",text):
+    if line["box"][3]<bottom:headers.append(line["box"])
+ if not headers:return []
+ header=max(headers,key=lambda box:box[1])
+ top=max(0,header[1]-8)
+ if bottom-top<2*(header[3]-header[1]):return []
+ cropped=image[top:bottom].copy()
+ # Long horizontal rules can make AUTO and SINGLE_BLOCK omit whole rows.
+ ink=cv2.threshold(cropped,0,255,cv2.THRESH_BINARY_INV|cv2.THRESH_OTSU)[1]
+ rules=cv2.morphologyEx(ink,cv2.MORPH_OPEN,np.ones((1,max(50,cropped.shape[1]//5)),np.uint8))
+ cropped[rules>0]=255
+ result=recognize(cropped,page=page,psm=PSM.SINGLE_BLOCK)
+ for line in result["lines"]:
+  line["box"][1]+=top
+  line["box"][3]+=top
+ return result["lines"]
+
 def photo_page(image,page,category):
  rgb=np.array(image);original=[image.width,image.height];notes=[]
  if min(original)<700:notes.append("LOW_RESOLUTION")
@@ -130,17 +168,20 @@ def photo_page(image,page,category):
  rotation,orient_conf=orientation(gray)
  gray=np.ascontiguousarray(np.rot90(gray,(rotation//90)%4))
  gray,angle=deskew(gray)
- scale=min(3,max(1,2400/max(gray.shape)))
+ small_scale=small_text_scale(gray)
+ scale=small_scale if small_scale>1 else min(3,max(1,2400/max(gray.shape)))
  if scale>1:gray=cv2.resize(gray,None,fx=scale,fy=scale,interpolation=cv2.INTER_CUBIC)
  blur=float(cv2.Laplacian(gray,cv2.CV_64F).var())
  if blur<45:notes.append("POSSIBLE_BLUR")
+ if small_scale>1:
+  gray=cv2.addWeighted(gray,1.22,cv2.GaussianBlur(gray,(0,0),1),-.22,0)
  background=cv2.GaussianBlur(gray,(0,0),25)
  normalized=cv2.divide(gray,np.maximum(background,1),scale=255)
  normalized=cv2.addWeighted(normalized,1.25,cv2.GaussianBlur(normalized,(0,0),1),-.25,0)
  variants=[("illumination-normalized",normalized,PSM.AUTO)]
  first=recognize(normalized,page=page);first["variant"]=variants[0][0]
  candidates=[first]
- count=sum(f["value"] is not None for f in parse(first["lines"],category,False))
+ count=sum(f["value"] is not None for f in parse(first["lines"],category,False,items=()))
  if first["confidence"]<88 or count<3:
   enhanced=cv2.createCLAHE(clipLimit=2,tileGridSize=(8,8)).apply(gray)
   second=recognize(enhanced,page=page);second["variant"]="clahe";candidates.append(second)
@@ -150,10 +191,11 @@ def photo_page(image,page,category):
  best=max(candidates,key=score)
  if len(best["words"])<5:notes.append("TOO_LITTLE_TEXT")
  if best["confidence"]<75:notes.append("LOW_OCR_CONFIDENCE")
- fields=parse(best["lines"],category)
+ fields=parse(best["lines"],category,items=())
  # Disagreement between alternate preprocessing attempts requires human review.
+ parsed_candidates=[parse(c["lines"],category,False,items=()) for c in candidates]
  for field in fields:
-  alternatives={x["value"] for c in candidates for x in parse(c["lines"],category,False) if x["code"]==field["code"] and x["value"] is not None}
+  alternatives={x["value"] for parsed in parsed_candidates for x in parsed if x["code"]==field["code"] and x["value"] is not None}
   if field["value"] is not None and len(alternatives)>1:
    field["alternatives"]=sorted(alternatives);field["status"]="LOW_CONFIDENCE"
  # Human-language fields use a dedicated Vietnamese pass on the grayscale
@@ -161,7 +203,12 @@ def photo_page(image,page,category):
  # Numeric/Latin invoice identifiers continue to use the bilingual pass.
  # This pass receives only pixels: no contract, declaration, or name dictionary.
  vietnamese=recognize(gray,page=page,lang="vie",psm=PSM.SINGLE_BLOCK)
- viet_fields=parse(vietnamese["lines"],category,False)
+ viet_fields=parse(vietnamese["lines"],category,False,items=())
+ series=next((field for field in fields if field["code"]=="SERIES"),None)
+ viet_series=next((field for field in viet_fields if field["code"]=="SERIES"),None)
+ if series and viet_series:
+  recovered=recover_series(series,viet_series)
+  if recovered:fields[fields.index(series)]={**recovered,"recognitionSource":"vie/grayscale"}
  human_codes={"PATIENT_NAME"}
  diagnostics=[]
  for candidate in viet_fields:
@@ -172,19 +219,30 @@ def photo_page(image,page,category):
   candidate["recognitionSource"]="vie/grayscale"
   if previous:fields[fields.index(previous)]=candidate
   else:fields.append(candidate)
- # Dates and ICD labels may be missed only in the bilingual layout. Fill
- # genuinely missing fields from this independent pass; never replace IDs.
+ # The single-block pass can recover valid fields split by the automatic
+ # layout. Keep nonempty bilingual values for identifiers and amounts.
+ fallback_codes={"INVOICE_DATE","TOTAL_AMOUNT","SELLER_TAX_CODE","PRESCRIPTION_DATE","MEDICAL_DATE",
+                 "ADMISSION_DATE","DISCHARGE_DATE","ICD10_CODE","DIAGNOSIS_TEXT","SELLER_NAME"}
  for candidate in viet_fields:
-  if candidate["code"] not in {"PRESCRIPTION_DATE","MEDICAL_DATE","ADMISSION_DATE","DISCHARGE_DATE","ICD10_CODE","DIAGNOSIS_TEXT","SELLER_NAME"}:continue
+  if candidate["code"] not in fallback_codes or candidate["status"]!="READ":continue
   previous=next((f for f in fields if f["code"]==candidate["code"]),None)
   if previous and previous["value"] is not None:continue
   candidate["recognitionSource"]="vie/grayscale"
   if previous:fields[fields.index(previous)]=candidate
   else:fields.append(candidate)
- return {**best,"fields":fields,"lineItems":line_items(best["lines"]),"warnings":notes,"engine":"TESSERACT","page":page,
+ # Complement rows from passes on the same image using their coordinates.
+ total=next((f for f in fields if f["code"]=="TOTAL_AMOUNT" and f["value"] is not None),None)
+ alternates=[candidate["lines"] for candidate in [*candidates,vietnamese] if candidate is not best]
+ target=total["value"] if total and total["status"]=="READ" else None
+ items=line_items(best["lines"],alternates,total=target)
+ if target and (not items or abs(sum(Decimal(item["amount"]) for item in items)-Decimal(target))>1000):
+  retry=retry_cost_table(normalized,[best["lines"],*alternates],total,page)
+  if retry:items=line_items(best["lines"],[*alternates,retry],total=target)
+ if total:check_total(total,items)
+ return {**best,"fields":fields,"lineItems":items,"warnings":notes,"engine":"TESSERACT","page":page,
   "vietnamesePass":{"text":vietnamese["text"],"lines":vietnamese["lines"],"selectionDifferences":diagnostics},
   "preprocessing":{"exifTranspose":True,"perspectiveCorrected":cropped,"orientationDegrees":rotation,"orientationConfidence":orient_conf,"deskewDegrees":angle,
-  "originalSize":original,"processedSize":[gray.shape[1],gray.shape[0]],"coordinateSpace":"processed-image","blurMetric":round(blur,2)}}
+  "originalSize":original,"processedSize":[gray.shape[1],gray.shape[0]],"coordinateSpace":"processed-image","blurMetric":round(blur,2),"smallTextScale":small_scale}}
 
 def text_page(text,page,category,engine="PDF_TEXT"):
  lines=[{"text":line.strip(),"confidence":None,"page":page,"box":None} for line in text.splitlines() if line.strip()]
@@ -201,14 +259,15 @@ def xml_document(path,category):
   tag=elem.tag.rsplit("}",1)[-1]
   code=tags.get(tag)
   if code and elem.text:
-   from extract_fields import normalize
    value=normalize(code,elem.text.strip())
-   fields.append({"code":code,"raw":elem.text.strip(),"value":value,"confidence":None,"page":1,"box":None,"status":"READ" if value else "INVALID"})
+   fields.append({"code":code,"raw":elem.text.strip(),"value":value,"confidence":None,"page":1,"box":None,"status":"READ" if value is not None else "INVALID"})
   if tag=="NBan":
    for child in elem:
     sub=child.tag.rsplit("}",1)[-1]
     if sub in ("Ten","MST") and child.text:
-     fields.append({"code":"SELLER_NAME" if sub=="Ten" else "SELLER_TAX_CODE","raw":child.text,"value":child.text.strip(),"confidence":None,"page":1,"box":None,"status":"READ"})
+     code="SELLER_NAME" if sub=="Ten" else "SELLER_TAX_CODE"
+     value=normalize(code,child.text)
+     fields.append({"code":code,"raw":child.text,"value":value,"confidence":None,"page":1,"box":None,"status":"READ" if value is not None else "INVALID"})
  text="\n".join((e.tag.rsplit('}',1)[-1]+": "+(e.text or '').strip()) for e in root.iter() if (e.text or '').strip() and len(e)==0)
  result=text_page(text,1,category,"XML_PARSER");result["fields"]=fields
  return [result]

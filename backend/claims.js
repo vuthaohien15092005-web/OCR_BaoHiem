@@ -14,11 +14,16 @@ async function policies(user){
   members:sets[1].filter(m=>m.PolicyId===p.PolicyId).map(m=>({id:m.MemberNumber,name:m.FullName,identity:m.IdentityNumber,relation:({SELF:'Bản thân',SPOUSE:'Vợ/chồng',CHILD:'Con'})[m.RelationshipCode]||m.RelationshipCode}))}));
 }
 async function list(user){
- const [rows,files,notices]=await query(`SELECT c.ClaimId,c.ClaimNumber,c.CustomerUserId,c.WorkflowStatus,c.SettlementStage,c.CurrentDataVersion,c.SubmittedAt FirstSubmittedAt,c.UpdatedAt,
- s.*,d.ActionCode,d.CustomerMessage,st.ApprovedAmount,e.AutoRoute,e.PrimaryIssueCode,e.StatusCode EvaluationStatus
+ const [rows,files,notices,disputedItems]=await query(`SELECT c.ClaimId,c.ClaimNumber,c.CustomerUserId,c.WorkflowStatus,c.SettlementStage,c.CurrentDataVersion,c.SubmittedAt FirstSubmittedAt,c.UpdatedAt,
+ s.*,d.ActionCode,d.CustomerMessage,st.ApprovedAmount,e.AutoRoute,e.PrimaryIssueCode,e.StatusCode EvaluationStatus,
+ firstPay.TrancheOneAmount,TRY_CONVERT(decimal(19,2),JSON_VALUE(paymentLog.DetailsJson,'$.pendingAmount')) PendingAmount
  FROM ins.Claim c CROSS APPLY(SELECT TOP(1) s.* FROM ins.ClaimSubmission s WHERE s.ClaimId=c.ClaimId ORDER BY SubmissionNo DESC)s
  OUTER APPLY(SELECT TOP(1) ActionCode,CustomerMessage FROM ins.StaffDecision d JOIN ins.EvaluationRun de ON de.EvaluationRunId=d.EvaluationRunId AND de.DataVersion=c.CurrentDataVersion WHERE d.ClaimId=c.ClaimId ORDER BY StaffDecisionId DESC)d
- OUTER APPLY(SELECT TOP(1) ApprovedAmount FROM ins.Settlement st WHERE st.ClaimId=c.ClaimId AND st.IsCurrent=1)st
+ OUTER APPLY(SELECT SUM(ApprovedAmount) ApprovedAmount FROM ins.Settlement st WHERE st.ClaimId=c.ClaimId AND st.IsCurrent=1)st
+ OUTER APPLY(SELECT st.ApprovedAmount TrancheOneAmount FROM ins.PaymentAttempt pa JOIN ins.Settlement st ON st.SettlementId=pa.SettlementId
+  WHERE pa.ClaimId=c.ClaimId AND pa.TrancheNo=1 AND pa.StatusCode='SUCCEEDED')firstPay
+ OUTER APPLY(SELECT TOP(1) DetailsJson FROM ins.ClaimEvent log WHERE log.ClaimId=c.ClaimId AND log.EventType='TRANCHE_CONFIRMED'
+  AND c.CustomerUserId=@uid ORDER BY log.ClaimEventId DESC)paymentLog
  OUTER APPLY(SELECT TOP(1) AutoRoute,PrimaryIssueCode,StatusCode FROM ins.EvaluationRun e WHERE e.ClaimId=c.ClaimId AND e.DataVersion=c.CurrentDataVersion ORDER BY EvaluationRunId DESC)e
  WHERE c.CustomerUserId=@uid OR @all=1 ORDER BY c.SubmittedAt DESC;
  SELECT c.ClaimNumber,f.DocumentFileId,f.OriginalFileName,f.MimeType,f.FileSizeBytes,f.DocumentTypeCode,CONVERT(varchar(64),f.Sha256,2) ContentHash,u.UploadId
@@ -27,7 +32,11 @@ async function list(user){
  LEFT JOIN ins.PortalUpload u ON u.DocumentFileId=f.DocumentFileId WHERE c.CustomerUserId=@uid OR @all=1;
  SELECT n.NotificationId,c.ClaimNumber,n.Title,n.Body,n.CreatedAt,n.ReadAt FROM ins.NotificationOutbox n
  JOIN ins.Claim c ON c.ClaimId=n.ClaimId WHERE n.ChannelCode='PORTAL' AND (n.RecipientUserId=@uid OR @all=1)
- ORDER BY n.CreatedAt;`,{uid:user.id,all:staff(user)?1:0});
+ ORDER BY n.CreatedAt;
+ SELECT c.ClaimNumber,i.Instruction FROM ins.Claim c JOIN ins.SupplementRequest r ON r.ClaimId=c.ClaimId
+ JOIN ins.SupplementItem i ON i.SupplementRequestId=r.SupplementRequestId
+ WHERE c.CustomerUserId=@uid AND c.WorkflowStatus='PENDING_INFO' AND r.StatusCode='OPEN' AND i.IssueCode='DISPUTED_LINE'
+ ORDER BY i.SupplementItemId;`,{uid:user.id,all:staff(user)?1:0});
  return rows.map(r=>{
   const type=r.WorkflowStatus==='PENDING_INFO'?'supplement':['REJECTED'].includes(r.WorkflowStatus)?'reject':['PAYMENT_SETTLEMENT','PAID'].includes(r.WorkflowStatus)?'approve':null;
   const form={policy:r.DeclaredPolicyNumber,member:r.DeclaredMemberNumber,insuredName:r.DeclaredFullName,identity:r.DeclaredIdentityNumber,
@@ -36,6 +45,9 @@ async function list(user){
   return {id:r.ClaimNumber,version:r.CurrentDataVersion,portal:true,customerId:String(r.CustomerUserId),portalForm:form,
    portalFiles:files.filter(f=>f.ClaimNumber===r.ClaimNumber).map(f=>({id:f.UploadId||'doc-'+f.DocumentFileId,documentFileId:f.DocumentFileId,name:f.OriginalFileName,type:f.MimeType,size:f.FileSizeBytes,category:f.DocumentTypeCode,sha256:f.ContentHash?.toLowerCase()})),
    submittedAt:r.FirstSubmittedAt,updatedAt:r.UpdatedAt,name:r.DeclaredFullName,policy:r.DeclaredPolicyNumber,amount:r.ClaimAmount,workflowStatus:r.WorkflowStatus,settlementStage:r.SettlementStage,
+   partiallyPaid:staff(user)&&r.TrancheOneAmount!=null&&r.WorkflowStatus!=='PAID',
+   partialPayment:String(r.CustomerUserId)===String(user.id)&&r.TrancheOneAmount!=null&&r.WorkflowStatus!=='PAID'?
+    {receivedAmount:r.TrancheOneAmount,pendingAmount:r.PendingAmount??0,requiredItems:disputedItems.filter(i=>i.ClaimNumber===r.ClaimNumber).map(i=>i.Instruction)}:undefined,
    evaluationSummary:staff(user)?{route:r.AutoRoute,issue:r.PrimaryIssueCode,status:r.EvaluationStatus}:undefined,
    route:'yellow',alert:'Đã tiếp nhận · chờ OCR',score:null,ocrPending:true,date:date(r.FirstSubmittedAt),time:new Date(r.FirstSubmittedAt).toLocaleTimeString('vi-VN'),
    benefit:'Chăm sóc y tế',visit:date(r.VisitDate||r.AdmissionDate).split('-').reverse().join('/'),hospital:r.HospitalName,invoice:'',ocrInvoice:'',ocrName:'',ocrDate:'',ocrAmount:null,

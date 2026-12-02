@@ -16,3 +16,7 @@ __pycache__/
 *.ldf
 *.bak
 test-data/rx02-cancelled/
+test-data/real-private/*
+!test-data/real-private/README.md
+!test-data/real-private/truth.template.csv
+out/

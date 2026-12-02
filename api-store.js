@@ -34,6 +34,9 @@
   evaluate:async id=>json('/api/staff/claims/'+encodeURIComponent(id)+'/evaluate',{}),
   startOcr:async(id,force=false)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/ocr',{force}),
   decide:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/decision',data),
+  settlementLines:async id=>(await request('/api/staff/claims/'+encodeURIComponent(id)+'/lines')).json(),
+  confirmLines:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/lines',data),
+  payTranche:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/tranche',data),
   requestSupplement:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/supplement',data),
   dateISO,displayDate:v=>v?String(v).split('-').reverse().join('/'):'—'};
  window.ClaimBridge=B;

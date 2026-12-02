@@ -1,6 +1,41 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#a83841"><meta name="description" content="Cổng khách hàng ClaimDesk: gửi yêu cầu bồi thường bảo hiểm sức khỏe và theo dõi hồ sơ."><title>ClaimDesk · Cổng khách hàng</title><link rel="icon" type="image/png" href="/assets/insurance-logo.png"><link rel="stylesheet" href="customer.css"></head><body>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="Cổng khách hàng OCR_BaoHiem: gửi yêu cầu bồi thường bảo hiểm sức khỏe, theo dõi hồ sơ và tiền chi trả từng đợt.">
+<title>OCR_BaoHiem · Cổng khách hàng</title>
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="customer.css">
+</head>
+<body>
 <div class="demo-bar">Dữ liệu hợp đồng mẫu · Kết nối SQL Server <span>Hồ sơ lưu trên máy chủ · OCR tiếng Việt · Chưa gửi SMS/email</span></div>
-<header class="site-header"><div class="header-inner"><a class="logo" href="#new" aria-label="ClaimDesk trang chủ"><img class="insurance-logo" src="/assets/insurance-logo.png" alt="" width="56" height="56"><span>ClaimDesk<small>CỔNG KHÁCH HÀNG</small></span></a><nav aria-label="Điều hướng chính"><a href="#new" data-nav="new">Yêu cầu bồi thường</a><a href="#history" data-nav="history">Hồ sơ của tôi <span id="history-count"></span></a><a href="#policies" data-nav="policies">Hợp đồng</a></nav><div class="account"><button class="icon-btn" id="notification-button" aria-label="Thông báo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><i id="notification-dot" hidden></i></button><div class="account-divider"></div><span class="avatar">NA</span><div class="account-name">Nguyễn Văn An<small>Tài khoản trải nghiệm</small></div></div></div></header>
-<main id="app" tabindex="-1"></main><footer class="footer"><div><span class="footer-brand">ClaimDesk</span><span>Đồng hành trong từng yêu cầu quyền lợi.</span></div><div>Hỗ trợ xét duyệt bảo hiểm sức khỏe <span class="footer-dot">·</span> Phiên bản trải nghiệm</div></footer>
-<dialog id="modal" aria-label="Chi tiết"></dialog><div id="toast" role="status" aria-live="polite"></div><script src="/api-store.js"></script><script src="/portal-bootstrap.js"></script></body></html>
+<header class="site-header">
+ <div class="header-inner">
+  <a class="logo" href="#new" aria-label="OCR_BaoHiem trang chủ"><img src="/assets/logo.svg" alt="" width="36" height="36"><span>OCR_BaoHiem<small>Cổng khách hàng</small></span></a>
+  <nav aria-label="Điều hướng chính">
+   <a href="#new" data-nav="new">Yêu cầu bồi thường</a>
+   <a href="#history" data-nav="history">Hồ sơ của tôi <span id="history-count"></span></a>
+   <a href="#policies" data-nav="policies">Hợp đồng</a>
+  </nav>
+  <div class="account">
+   <button class="icon-btn" id="notification-button" aria-label="Thông báo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><i id="notification-dot" hidden></i></button>
+   <div class="account-divider"></div>
+   <span class="avatar">NA</span>
+   <div class="account-name">Nguyễn Văn An<small>Tài khoản trải nghiệm</small></div>
+  </div>
+ </div>
+</header>
+<main id="app" tabindex="-1"></main>
+<footer class="footer">
+ <div><img src="/assets/logo.svg" alt="" width="22" height="22"><span class="footer-brand">OCR_BaoHiem</span><span>Đồng hành trong từng yêu cầu quyền lợi.</span></div>
+ <div>Hỗ trợ xét duyệt bảo hiểm sức khỏe <span class="footer-dot">·</span> Phiên bản trải nghiệm</div>
+</footer>
+<dialog id="modal" aria-label="Chi tiết"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/api-store.js"></script>
+<script src="/portal-bootstrap.js"></script>
+</body>
+</html>

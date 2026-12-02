@@ -2,16 +2,16 @@
  'use strict';
  const B=window.ClaimBridge,$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const paths={search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8m-8 4h5"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/>',arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',back:'<path d="M19 12H5m5-5-5 5 5 5"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',check:'<path d="m5 12 4 4L19 6"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>'};
+ const paths={search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8m-8 4h5"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/>',arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',back:'<path d="M19 12H5m5-5-5 5 5 5"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',check:'<path d="m5 12 4 4L19 6"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>',ban:'<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',inbox:'<path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 6.5 4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5l-1.5-6.5A2 2 0 0 0 16.6 5H7.4a2 2 0 0 0-1.9 1.5Z"/>',clipboard:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 13l2.5 2.5 4.5-5"/>',wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2M7 6l9-3 1 3"/>'};
  const icon=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[n]||paths.file}</svg>`;
  const time=(v,short=false)=>v?new Date(v).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',...(!short?{hour:'2-digit',minute:'2-digit'}:{})}):'—';
  const date=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'—';
  const amount=v=>v==null?'Chưa xác định':new Intl.NumberFormat('vi-VN').format(v)+' ₫';
  const types={INVOICE:'Hóa đơn tài chính',COST_STATEMENT:'Bảng kê chi phí',PRESCRIPTION:'Đơn thuốc',DISCHARGE_SUMMARY:'Giấy ra viện'};
- const tabs=[{label:'Từ chối tự động',color:'red',desc:'Kết quả đánh dấu ban đầu cần nhân viên kiểm tra và xác nhận.',symbol:'⊘'},
- {label:'Cần bổ sung',color:'amber',desc:'Theo dõi hồ sơ thiếu chứng từ hoặc cần chụp lại tài liệu.',symbol:'▧'},
- {label:'Chờ thẩm định',color:'green',desc:'Tiếp nhận, kiểm tra chứng từ và thẩm định điều kiện bảo hiểm.',symbol:'◉'},
- {label:'Chờ chi trả',color:'blue',desc:'Xác định số tiền và đối soát tài khoản sau khi đã duyệt điều kiện.',symbol:'↗'}];
+ const tabs=[{label:'Từ chối tự động',color:'red',desc:'Kết quả đánh dấu ban đầu cần nhân viên kiểm tra và xác nhận.',symbol:'ban'},
+ {label:'Cần bổ sung',color:'amber',desc:'Theo dõi hồ sơ thiếu chứng từ hoặc cần chụp lại tài liệu.',symbol:'inbox'},
+ {label:'Chờ thẩm định',color:'green',desc:'Tiếp nhận, kiểm tra chứng từ và thẩm định điều kiện bảo hiểm.',symbol:'clipboard'},
+ {label:'Chờ chi trả',color:'blue',desc:'Xác định số tiền và đối soát tài khoản sau khi đã duyệt điều kiện.',symbol:'wallet'}];
  let screen='queue',active=2,query='',treatment='',fromDate='',page=1,preview=false,selected=null,detail=null,detailTab='overview',docType='INVOICE',docIndex=0,zoom=100,rotation=0;
  let loadToken=0,viewerToken=0,urls=[],currentBlob=null,posting=false,lastSync=new Date(),timer;
  const previewClaims=[['PREVIEW-001','Nguyễn Văn An','AUTO_REJECTED',0,'ERR_WAITING_PERIOD_COMMON'],['PREVIEW-002','Nguyễn Văn An','PENDING_INFO',1,'PENDING_REUPLOAD_INVOICE'],['PREVIEW-003','Nguyễn Văn An','MANUAL_REVIEW',2,null],['PREVIEW-004','Nguyễn Văn An','PAYMENT_SETTLEMENT',3,null]].map((r,i)=>({
@@ -26,9 +26,13 @@
  const canRequest=c=>['SUBMITTED','PROCESSING','MANUAL_REVIEW','AUTO_REJECTED','PENDING_INFO'].includes(c.workflowStatus);
  function status(c){
   const labels={SUBMITTED:['Chờ OCR','gray'],PROCESSING:['Đang kiểm tra','gray'],AUTO_REJECTED:['Chờ xác nhận từ chối','red'],PENDING_INFO:['Chờ khách bổ sung','amber'],MANUAL_REVIEW:['Chờ thẩm định','green'],PAYMENT_SETTLEMENT:['Chờ xác định tiền','blue'],REJECTED:['Đã từ chối','red'],PAID:['Đã chi trả','green']};
+  if(c.partiallyPaid)return '<span class="pill amber"><i></i>Đã trả một phần</span>';
   const [text,color]=labels[c.workflowStatus]||['Đang tiếp nhận','gray'];return `<span class="pill ${color}"><i></i>${text}</span>`;
  }
  function toast(message){$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.remove('show'),4500);}
+ let enterTimer;
+ function enterView(){const m=$('#main');m.classList.remove('view-enter');void m.offsetWidth;m.classList.add('view-enter');clearTimeout(enterTimer);enterTimer=setTimeout(()=>m.classList.remove('view-enter'),700);}
+ const skeleton='<div class="skeleton-workspace" aria-hidden="true"><div class="panel skeleton-panel"><div class="skeleton w40"></div><div class="skeleton block"></div></div><div class="panel skeleton-panel"><div class="skeleton w60"></div><div class="skeleton"></div><div class="skeleton w80"></div><div class="skeleton"></div><div class="skeleton w40"></div><div class="skeleton w80"></div></div></div>';
  function revoke(){urls.forEach(URL.revokeObjectURL);urls=[];currentBlob=null;}
  function previewBanner(){return preview?'<div class="preview-banner"><span><b>MẪU GIAO DIỆN</b> · Dữ liệu minh họa, không lưu vào CSDL</span><button class="btn small" id="exit-preview">Về dữ liệu SQL</button></div>':'';}
  function bindPreview(){if($('#exit-preview'))$('#exit-preview').onclick=()=>{preview=false;selected=null;location.hash='#queue';renderQueue();window.scrollTo(0,0);};}
@@ -44,7 +48,7 @@
  }
  function stats(){
   const cs=records().filter(pending);
-  return '<section class="stats" aria-label="Tổng quan hàng đợi">'+tabs.map((t,i)=>`<div class="stat"><div class="stat-head"><span>${t.label}</span><span class="stat-icon">${t.symbol}</span></div><strong>${String(cs.filter(c=>queueIndex(c)===i).length).padStart(2,'0')}</strong><small>${['Cần xác nhận của nhân viên','Đang chờ hoàn thiện chứng từ','Bao gồm hồ sơ mới chờ OCR','Đã được duyệt điều kiện'][i]}</small></div>`).join('')+'</section>';
+  return '<section class="stats" aria-label="Tổng quan hàng đợi">'+tabs.map((t,i)=>`<div class="stat ${t.color}"><div class="stat-head"><span>${t.label}</span><span class="stat-icon">${icon(t.symbol)}</span></div><strong>${String(cs.filter(c=>queueIndex(c)===i).length).padStart(2,'0')}</strong><small>${['Cần xác nhận của nhân viên','Đang chờ hoàn thiện chứng từ','Bao gồm hồ sơ mới chờ OCR','Đã được duyệt điều kiện'][i]}</small></div>`).join('')+'</section>';
  }
  function toolbar(){return `<div class="toolbar"><label class="search">${icon('search')}<input id="claim-search" aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ, khách hàng, hợp đồng..." value="${esc(query)}"></label><select id="treatment-filter" aria-label="Loại điều trị"><option value="">Tất cả điều trị</option><option value="OUTPATIENT" ${treatment==='OUTPATIENT'?'selected':''}>Ngoại trú</option><option value="INPATIENT" ${treatment==='INPATIENT'?'selected':''}>Nội trú</option></select><input id="date-filter" type="date" aria-label="Ngày gửi hồ sơ" value="${esc(fromDate)}"><button class="btn small" id="reset-filters">↺ Đặt lại</button></div>`;}
  function filtered(){return records().filter(c=>(screen==='history'||pending(c)&&queueIndex(c)===active)&&(!treatment||c.portalForm.treatment===treatment)&&(!fromDate||localDate(c.submittedAt)===fromDate)&&(!query||[c.id,c.name,c.policy].some(v=>String(v).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))));}
@@ -72,7 +76,7 @@
    if($('#preview-layout'))$('#preview-layout').onclick=()=>{preview=true;query='';treatment='';fromDate='';page=1;renderQueue();window.scrollTo(0,0);};return;
   }
   if(!$('#claim-rows'))$('#results').innerHTML=tableShell();
-  $('#claim-rows').innerHTML=list.slice((page-1)*8,page*8).map(c=>`<tr><td><strong>${esc(c.id)}</strong><small>${time(c.submittedAt)}</small></td><td><div class="name-cell"><span class="avatar">${esc(c.name.split(' ').slice(-2).map(v=>v[0]).join(''))}</span><div><strong>${esc(c.name)}</strong><small>${esc(c.policy)}</small></div></div></td><td>${c.portalForm.treatment==='INPATIENT'?'Nội trú':'Ngoại trú'}<small>${c.portalFiles.length} tệp chứng từ</small></td><td>${status(c)}<small>${esc(c.evaluationSummary?.issue||(['SUBMITTED','PROCESSING'].includes(c.workflowStatus)?'Chờ đọc chứng từ OCR':'Phiên bản dữ liệu '+c.version))}</small></td><td><button class="row-action" data-open="${esc(c.id)}">Xem hồ sơ ↗</button></td></tr>`).join('');
+  $('#claim-rows').innerHTML=list.slice((page-1)*8,page*8).map(c=>`<tr><td><strong>${esc(c.id)}</strong><small>${time(c.submittedAt)}</small></td><td><div class="name-cell"><span class="avatar">${esc(c.name.split(' ').slice(-2).map(v=>v[0]).join(''))}</span><div><strong>${esc(c.name)}</strong><small>${esc(c.policy)}</small></div></div></td><td>${c.portalForm.treatment==='INPATIENT'?'Nội trú':'Ngoại trú'}<small>${c.portalFiles.length} tệp chứng từ</small></td><td>${status(c)}<small>${esc(c.evaluationSummary?.issue||(['SUBMITTED','PROCESSING'].includes(c.workflowStatus)?'Chờ đọc chứng từ OCR':'Phiên bản dữ liệu '+c.version))}</small></td><td><button class="row-action" data-open="${esc(c.id)}">Xem hồ sơ${icon('arrow')}</button></td></tr>`).join('');
   $('#result-count').textContent=`Hiển thị ${(page-1)*8+1}–${Math.min(page*8,list.length)} trên ${list.length} hồ sơ`;
   $('#pagination').innerHTML=`<button id="prev-page" aria-label="Trang trước" ${page===1?'disabled':''}>‹</button><button class="current" aria-label="Trang hiện tại">${page}</button><span>/ ${pages}</span><button id="next-page" aria-label="Trang sau" ${page===pages?'disabled':''}>›</button>`;
   $('#prev-page').onclick=()=>{page--;renderRows();};$('#next-page').onclick=()=>{page++;renderRows();};
@@ -90,7 +94,7 @@
  function exportCsv(){
   const rows=[['Mã hồ sơ','Người được bảo hiểm','Hợp đồng','Điều trị','Ngày tiếp nhận','Trạng thái'],...filtered().map(c=>[c.id,c.name,c.policy,c.portalForm.treatment==='INPATIENT'?'Nội trú':'Ngoại trú',time(c.submittedAt),c.workflowStatus])];
   const cell=v=>{let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=preview?'ClaimDesk-minh-hoa.csv':'ClaimDesk-danh-sach.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Đã xuất danh sách theo bộ lọc hiện tại.');
+  const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=preview?'OCR_BaoHiem-minh-hoa.csv':'OCR_BaoHiem-danh-sach.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Đã xuất danh sách theo bộ lọc hiện tại.');
  }
  function sampleDetail(c){
   const p=B.policies.find(p=>p.id===c.policy);
@@ -101,14 +105,14 @@
   const c=records().find(c=>c.id===id);if(!c){screen='queue';$('#main').innerHTML=heading('Không tìm thấy hồ sơ','Hồ sơ có thể vừa thay đổi. Hãy tải lại hàng đợi.','','<a class="btn" href="#queue">Về hàng đợi</a>');syncHeader();return;}
   screen='detail';selected=c;const token=++loadToken;
   if(!keep){detailTab='overview';docType='INVOICE';docIndex=0;zoom=100;rotation=0;revoke();detail=null;}
-  $('#main').innerHTML='<div class="loading">Đang mở hồ sơ và chứng từ từ SQL Server…</div>';syncHeader();
-  try{const data=preview?sampleDetail(c):await B.staffDetail(c.id);if(token!==loadToken||screen!=='detail'||selected?.id!==id)return;detail=data;renderDetail();}
+  $('#main').innerHTML='<div class="loading" role="status">Đang mở hồ sơ và chứng từ từ SQL Server…</div>'+skeleton;syncHeader();
+  try{const data=preview?sampleDetail(c):await B.staffDetail(c.id);if(token!==loadToken||screen!=='detail'||selected?.id!==id)return;detail=data;renderDetail();if(!keep)enterView();}
   catch(e){if(token!==loadToken)return;$('#main').innerHTML=`<a href="#queue" class="top-link">← Về hàng đợi</a><section class="panel empty"><h3>Không mở được hồ sơ</h3><p>${esc(e.message)}</p><button class="btn" id="retry-detail">Thử lại</button></section>`;$('#retry-detail').onclick=()=>openDetail(id);}
  }
  function renderDetail(){
   if(!selected||!detail)return;const c=selected,f=c.portalForm;
-  $('#main').innerHTML=previewBanner()+`<a class="top-link" href="#queue">${icon('back')}Quay lại hàng đợi</a><div class="detail-heading"><div><div class="eyebrow">KHÔNG GIAN XỬ LÝ HỒ SƠ</div><h1>${esc(c.id)}</h1><div class="detail-meta"><span>${esc(c.name)}</span><span>·</span><span>Tiếp nhận ${time(c.submittedAt)}</span><span>·</span><span>Phiên bản ${c.version}</span></div></div><div class="actions">${status(c)}<button class="btn primary small" id="start-ocr" ${preview||['QUEUED','RUNNING'].includes(detail.ocrJob?.StatusCode)||!['SUBMITTED','PROCESSING','MANUAL_REVIEW'].includes(c.workflowStatus)?'disabled':''}>${['QUEUED','RUNNING'].includes(detail.ocrJob?.StatusCode)?'Đang đọc OCR':detail.ocrJob?'Đọc lại OCR':'Đọc chứng từ OCR'}</button><button class="btn small" id="evaluate-rules" ${preview||['QUEUED','RUNNING'].includes(detail.ocrJob?.StatusCode)||!['SUBMITTED','PROCESSING','MANUAL_REVIEW','AUTO_REJECTED','PENDING_INFO'].includes(c.workflowStatus)?'disabled':''}>Đối chiếu quy tắc</button><button class="btn small" id="refresh-detail">${icon('refresh')}Làm mới</button></div></div><div class="workspace"><section class="panel document-panel" aria-label="Chứng từ gốc"><div class="panel-head"><div><h2>Chứng từ gốc</h2><p>${c.portalFiles.length} tệp · ${f.treatment==='INPATIENT'?'Điều trị nội trú':'Điều trị ngoại trú'}</p></div><span class="pill gray">${preview?'Minh họa':'Khách hàng tải lên'}</span></div><div class="doc-tabs" role="tablist" aria-label="Loại chứng từ">${B.requiredDocs(f.treatment).map(t=>`<button class="doc-tab ${docType===t?'active':''}" role="tab" aria-selected="${docType===t}" data-doc="${t}">${types[t]}</button>`).join('')}</div><div class="viewer-toolbar"><select id="file-select" aria-label="Chọn trang chứng từ"></select><div class="viewer-tools"><button id="zoom-out" aria-label="Thu nhỏ">−</button><span id="zoom-label">${zoom}%</span><button id="zoom-in" aria-label="Phóng to">+</button><button id="rotate" aria-label="Xoay ảnh">↻</button><button id="fit" aria-label="Khôi phục kích thước">⛶</button><button id="download-file" aria-label="Tải chứng từ">↓</button></div></div><div class="document-stage" id="document-stage"></div><div class="doc-foot"><span>Giữ nguyên tệp khách hàng đã gửi</span><span id="file-size"></span></div></section><section class="panel"><div class="detail-tabs" role="tablist" aria-label="Thông tin hồ sơ">${[['overview','Tổng quan'],['matching','Đối chiếu dữ liệu'],['ocr','Kết quả OCR'],['history','Lịch sử']].map(([id,label])=>`<button class="${detailTab===id?'active':''}" data-detail-tab="${id}" role="tab" aria-selected="${detailTab===id}">${label}</button>`).join('')}</div><div class="detail-body" id="detail-body"></div><div id="detail-actions"></div></section></div>`;
-  bindPreview();syncHeader();renderDetailBody();renderActions();loadViewer();
+  $('#main').innerHTML=previewBanner()+`<a class="top-link" href="#queue">${icon('back')}Quay lại hàng đợi</a><div class="detail-heading"><div><div class="eyebrow">KHÔNG GIAN XỬ LÝ HỒ SƠ</div><h1>${esc(c.id)}</h1><div class="detail-meta"><span>${esc(c.name)}</span><span>·</span><span>Tiếp nhận ${time(c.submittedAt)}</span><span>·</span><span>Phiên bản ${c.version}</span></div></div><div class="actions">${status(c)}<button class="btn primary small" id="start-ocr" ${preview||['QUEUED','RUNNING'].includes(detail.ocrJob?.StatusCode)||!['SUBMITTED','PROCESSING','MANUAL_REVIEW'].includes(c.workflowStatus)?'disabled':''}>${['QUEUED','RUNNING'].includes(detail.ocrJob?.StatusCode)?'Đang đọc OCR':detail.ocrJob?'Đọc lại OCR':'Đọc chứng từ OCR'}</button><button class="btn small" id="evaluate-rules" ${preview||['QUEUED','RUNNING'].includes(detail.ocrJob?.StatusCode)||!['SUBMITTED','PROCESSING','MANUAL_REVIEW','AUTO_REJECTED','PENDING_INFO'].includes(c.workflowStatus)?'disabled':''}>Đối chiếu quy tắc</button><button class="btn small" id="refresh-detail">${icon('refresh')}Làm mới</button></div></div><div class="workspace"><section class="panel document-panel" aria-label="Chứng từ gốc"><div class="panel-head"><div><h2>Chứng từ gốc</h2><p>${c.portalFiles.length} tệp · ${f.treatment==='INPATIENT'?'Điều trị nội trú':'Điều trị ngoại trú'}</p></div><span class="pill gray">${preview?'Minh họa':'Khách hàng tải lên'}</span></div><div class="doc-tabs" role="tablist" aria-label="Loại chứng từ">${B.requiredDocs(f.treatment).map(t=>`<button class="doc-tab ${docType===t?'active':''}" role="tab" aria-selected="${docType===t}" data-doc="${t}">${types[t]}</button>`).join('')}</div><div class="viewer-toolbar"><select id="file-select" aria-label="Chọn trang chứng từ"></select><div class="viewer-tools"><button id="zoom-out" aria-label="Thu nhỏ">−</button><span id="zoom-label">${zoom}%</span><button id="zoom-in" aria-label="Phóng to">+</button><button id="rotate" aria-label="Xoay ảnh">↻</button><button id="fit" aria-label="Khôi phục kích thước">⛶</button><button id="download-file" aria-label="Tải chứng từ">↓</button></div></div><div class="document-stage" id="document-stage"></div><div class="doc-foot"><span>Giữ nguyên tệp khách hàng đã gửi</span><span id="file-size"></span></div></section><section class="panel review-panel" aria-label="Thẩm định hồ sơ"><div class="detail-tabs" role="tablist" aria-label="Thông tin hồ sơ">${[['overview','Tổng quan'],['matching','Đối chiếu dữ liệu'],['ocr','Kết quả OCR'],['history','Lịch sử']].map(([id,label])=>`<button class="${detailTab===id?'active':''}" data-detail-tab="${id}" role="tab" aria-selected="${detailTab===id}">${label}</button>`).join('')}</div><div class="detail-body" id="detail-body"></div><div id="detail-actions"></div></section></div>`;
+  bindPreview();syncHeader();renderDetailBody();renderActions();loadViewer();renderSettlement();
   $$('[data-detail-tab]').forEach(b=>b.onclick=()=>{detailTab=b.dataset.detailTab;$$('[data-detail-tab]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',String(x===b));});renderDetailBody();});
   $$('[data-doc]').forEach(b=>b.onclick=()=>{docType=b.dataset.doc;docIndex=0;zoom=100;rotation=0;$$('[data-doc]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',String(x===b));});loadViewer();if(detailTab==='ocr')renderDetailBody();});
   $('#zoom-in').onclick=()=>{zoom=Math.min(250,zoom+25);transformImage();};$('#zoom-out').onclick=()=>{zoom=Math.max(50,zoom-25);transformImage();};
@@ -152,7 +156,154 @@
    (detail.healthDeclarations.length?'<hr class="thin-line"><div class="section-label">KHAI BÁO SỨC KHỎE ĐÃ LƯU</div>'+detail.healthDeclarations.map(h=>`<div class="check-item"><div><strong>${esc(h.DiseaseCode)}</strong><p>${esc(h.DeclarationText)} · ${date(h.DeclaredOn)}</p></div></div>`).join(''):'')+
    (c.workflowStatus==='PENDING_INFO'?'<hr class="thin-line"><div class="section-label">YÊU CẦU ĐANG GỬI KHÁCH HÀNG</div>'+`<div class="callout blue"><strong>Đang chờ khách hàng bổ sung</strong>${esc(c.decision?.note||'Khách hàng sẽ nhận thông báo tại cổng khách hàng.').replaceAll('\n','<br>')}</div>`:'')+
    '<hr class="thin-line"><div class="section-label">TÀI KHOẢN THỤ HƯỞNG</div>'+info([['Chủ tài khoản',f.payee],['Ngân hàng',f.bank],['Số tài khoản',f.bankAccount,true]]);
-  if(c.workflowStatus==='PAYMENT_SETTLEMENT')area.innerHTML+=`<hr class="thin-line"><div class="section-label">XÁC ĐỊNH SỐ TIỀN · TAB 4</div><div class="settlement-form"><label for="approved-amount">Số tiền duyệt chi trả (VND)</label><input type="number" id="approved-amount" min="1" step="1" placeholder="Nhập sau khi đối chiếu bảng kê" value="${detail.settlement?.ApprovedAmount||''}"><label for="calculation-note">Căn cứ xác định số tiền</label><textarea id="calculation-note" placeholder="Ghi rõ cách tính và các khoản chi phí">${esc(detail.settlement?.CalculationNote||'')}</textarea></div><p class="subtitle">Biểu mẫu chưa ghi dữ liệu. Chức năng lưu tiền và Mock Bank chưa được kết nối.</p>`;
+ }
+
+ function renderSettlement(){
+  if(selected.workflowStatus!=='PAYMENT_SETTLEMENT')return;
+  const id=selected.id,token=loadToken;
+  $('#detail-actions').closest('.workspace').insertAdjacentHTML('afterend',
+   '<section class="panel line-settlement" aria-labelledby="line-settlement-title"><h2 id="line-settlement-title">Chi trả theo dòng chi phí</h2><div id="settlement-content" aria-live="polite"></div></section>');
+  const area=$('#settlement-content');
+  if(preview){area.textContent='Mở hồ sơ trong hàng đợi SQL để đối chiếu và xác nhận các dòng chi phí.';return;}
+  const current=()=>token===loadToken&&area.isConnected&&selected?.id===id;
+  const load=async()=>{
+   area.textContent='Đang tải bảng dòng chi phí…';
+   try{
+    const state=await B.settlementLines(id);
+    if(current())showSettlement(area,id,state,load);
+   }catch(e){
+    if(!current())return;
+    area.innerHTML='<p role="alert">'+esc(e.message)+'</p><button class="btn small" type="button">Thử lại</button>';
+    area.querySelector('button').onclick=load;
+   }
+  };
+  load();
+ }
+ const lineCategories={COVERED:'Được bảo hiểm',EXCLUDED:'Loại trừ',UNCERTAIN:'Nghi vấn'};
+ const lineMoneyFormat=new Intl.NumberFormat('vi-VN',{useGrouping:'always',maximumFractionDigits:2});
+ function lineMoneyCell(name,label,value,step){
+  const formatted=value==null||value===''?'':lineMoneyFormat.format(value);
+  return `<td><div class="line-money"><input name="${name}" type="number" min="0" step="${step}" aria-label="${label}" value="${esc(value)}"><span aria-hidden="true">${esc(formatted)}</span></div></td>`;
+ }
+ function showSettlement(area,id,state,reload){
+  const {benefit}=state;
+  const totals=[['Chi phí được bảo hiểm',amount(benefit.coveredCost)],['Loại trừ',amount(benefit.excludedCost)],
+   ['Nghi vấn',amount(benefit.disputedCost)],['Đồng chi trả',state.coPayPercent==null?'—':state.coPayPercent+'%'],
+   ['Trần mỗi lần',amount(state.perVisitLimit)],['Trần năm còn lại',amount(state.annualRemaining)],
+   ['Quyền lợi',amount(benefit.benefit)],['Đã trả',amount(state.paidSoFar)],['Đợt này',amount(benefit.trancheAmount)]];
+  area.innerHTML=info(totals)+'<p>Tổng hóa đơn '+amount(state.invoiceTotal)+
+   (benefit.flags.includes('ROUNDING')?' · ROUNDING · Cơ sở tính '+amount(benefit.calculationBase):'')+'</p>'+
+   (benefit.reasons.length?'<ul class="settlement-errors">'+benefit.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+
+   '<form id="line-form"><div class="table-scroll"><table><thead><tr>'+
+   ['Mô tả','SL','Đơn giá','Thành tiền','Gợi ý','Phân loại','Lý do','Xác nhận','Thao tác'].map(label=>'<th scope="col">'+label+'</th>').join('')+
+   '</tr></thead><tbody></tbody></table></div><div class="section-actions"><button class="btn" id="add-line" type="button">Thêm dòng</button>'+
+   '<button class="btn" id="confirm-lines" type="submit">Xác nhận dòng</button>'+
+   [1,2].map(no=>'<button class="btn primary" data-pay="'+no+'" type="button">Chi trả đợt '+no+' (mô phỏng)</button>').join('')+
+   '</div><p class="dialog-error" id="line-error" role="alert"></p></form>';
+  const form=area.querySelector('form'),rows=form.querySelector('tbody'),error=form.querySelector('#line-error');
+  const payButtons=[...form.querySelectorAll('[data-pay]')];
+  const payReady=()=>payButtons.forEach(button=>button.disabled=posting||dirty||!state.canPay||Number(button.dataset.pay)!==state.trancheNo);
+  const pendingLines=new Set(),removedLines=[];
+  let dirty=false,lastSave=null,nextLine=Math.max(0,...state.lines.map(line=>line.lineNo))+1;
+  function addLine(line,isNew=false){
+   const row=rows.insertRow();
+   row.dataset.lineNo=line.lineNo;
+   row.dataset.isNew=String(isNew);
+   const label=text=>esc(text+' dòng '+line.lineNo);
+   row.innerHTML=`<td><input name="description" maxlength="1000" aria-label="${label('Mô tả')}" value="${esc(line.description)}"></td>
+    <td><input name="quantity" type="number" min="0" step="0.0001" aria-label="${label('Số lượng')}" value="${esc(line.quantity)}"></td>
+    ${lineMoneyCell('unitPrice',label('Đơn giá'),line.unitPrice,'0.01')}
+    ${lineMoneyCell('lineAmount',label('Thành tiền'),line.lineAmount,'1')}
+    <td>${esc(lineCategories[line.suggestedCategory]||'—')}</td>
+    <td><select name="category" aria-label="${label('Phân loại')}">${Object.entries(lineCategories).map(([key,value])=>
+     '<option value="'+key+'" '+(line.category===key?'selected':'')+'>'+value+'</option>').join('')}</select></td>
+    <td><input name="reason" maxlength="1000" aria-label="${label('Lý do')}" value="${esc(line.reason)}"></td>
+    <td data-line-status>${line.confirmedAt?'Đã xác nhận · '+time(line.confirmedAt,true):'Chưa xác nhận'}</td>
+    <td><button class="btn small" type="button" aria-label="${label('Xóa')}">Xóa</button></td>`;
+   row.querySelector('button').onclick=()=>{
+    if(posting)return;
+    if(!isNew)removedLines.push({lineNo:line.lineNo,remove:true});
+    pendingLines.delete(row);row.remove();dirty=removedLines.length>0||pendingLines.size>0;payReady();
+   };
+   if(!line.confirmedAt)pendingLines.add(row);
+   return row;
+  }
+  state.lines.forEach(line=>addLine(line));
+  form.addEventListener('input',event=>{
+   const input=event.target,row=input.closest('tr');if(!row)return;
+   if(input.parentElement.classList.contains('line-money'))
+    input.nextElementSibling.textContent=input.value===''?'':lineMoneyFormat.format(input.value);
+   pendingLines.add(row);row.querySelector('[data-line-status]').textContent='Chưa xác nhận';dirty=true;payReady();
+  });
+  form.querySelector('#add-line').onclick=()=>{
+   if(posting)return;
+   const row=addLine({lineNo:nextLine++,category:'UNCERTAIN'},true);
+   row.querySelector('input').focus();dirty=true;payReady();
+  };
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   if(posting)return;
+   const lines=[...pendingLines].map(row=>{
+    const values=Object.fromEntries([...row.querySelectorAll('input,select')].map(input=>[input.name,input.value.trim()]));
+    const number=key=>values[key]===''?null:Number(values[key]);
+    return {...values,lineNo:row.dataset.isNew==='true'?null:Number(row.dataset.lineNo),
+     quantity:number('quantity'),unitPrice:number('unitPrice'),lineAmount:number('lineAmount')};
+   });
+   if(!lines.length&&!removedLines.length){error.textContent='Chưa có dòng cần xác nhận.';return;}
+   if(lines.some(line=>!line.description&&line.category!=='UNCERTAIN'||line.lineAmount==null||!line.reason)){
+    error.textContent='Kiểm tra mô tả, thành tiền và lý do cho các dòng cần xác nhận.';return;
+   }
+   lines.push(...removedLines);
+   const signature=JSON.stringify(lines);
+   if(lastSave?.signature!==signature)lastSave={signature,requestId:crypto.randomUUID()};
+   posting=true;payReady();form.querySelector('#confirm-lines').disabled=true;error.textContent='';
+   try{
+    await B.confirmLines(id,{version:state.version,rowVersion:state.rowVersion,requestId:lastSave.requestId,lines});
+    toast('Đã xác nhận các dòng chi phí.');
+    posting=false;
+    await reload();
+   }catch(e){error.textContent=e.message;}
+   finally{posting=false;form.querySelector('#confirm-lines').disabled=false;payReady();}
+  };
+  payButtons.forEach(button=>{
+   button.onclick=()=>openTranche(id,state,Number(button.dataset.pay));
+  });
+  payReady();
+ }
+ function openTranche(id,state,no){
+  const dlg=$('#staff-dialog'),amountNow=state.benefit.trancheAmount;
+  const supplement=no===1&&state.benefit.disputedCost>0;
+  dlg.innerHTML=`<form id="tranche-form"><div class="dialog-head"><h2 id="dialog-title">Chi trả đợt ${no} (mô phỏng)</h2>
+   <button type="button" class="close" aria-label="Đóng">×</button></div><div class="dialog-body">
+   <p><strong>Không phát sinh chuyển tiền thực tế</strong></p>
+   <p>${amountNow===0?'Khép hồ sơ với số tiền đợt này bằng 0 ₫.':'Số tiền dự kiến đợt này '+amount(amountNow)}</p>
+   <label class="field-label" for="tranche-note">Ghi chú chi trả</label><textarea id="tranche-note" maxlength="1400" required></textarea>
+   ${supplement?'<label class="confirm-check"><input type="checkbox" id="tranche-request" checked> Yêu cầu bổ sung cho các dòng nghi vấn</label>'+
+   '<label class="field-label" for="tranche-message">Lời nhắn bổ sung (tùy chọn)</label><textarea id="tranche-message" maxlength="900"></textarea>':''}
+   <p class="dialog-error" id="tranche-error" role="alert"></p></div><div class="dialog-actions">
+   <button type="button" class="btn" id="cancel-tranche">Hủy</button><button type="submit" class="btn primary" id="save-tranche">Xác nhận</button></div></form>`;
+  dlg.showModal();
+  const close=()=>{if(!posting)dlg.close();};
+  dlg.querySelector('.close').onclick=close;$('#cancel-tranche').onclick=close;
+  dlg.oncancel=event=>{if(posting)event.preventDefault();};
+  let lastRequest=null;
+  $('#tranche-form').onsubmit=async event=>{
+   event.preventDefault();if(posting)return;
+   const note=$('#tranche-note').value.trim();
+   if(!note){$('#tranche-error').textContent='Nhập ghi chú chi trả.';return;}
+   const requestInfoForDisputed=$('#tranche-request')?.checked===true;
+   const payload={trancheNo:no,version:state.version,rowVersion:state.rowVersion,note,requestInfoForDisputed,
+    supplementMessage:requestInfoForDisputed?$('#tranche-message').value.trim():''};
+   const signature=JSON.stringify(payload);
+   if(lastRequest?.signature!==signature)lastRequest={signature,requestId:crypto.randomUUID()};
+   posting=true;$('#save-tranche').disabled=true;$('#tranche-error').textContent='';
+   try{
+    const result=await B.payTranche(id,{...payload,requestId:lastRequest.requestId});
+    dlg.close();toast(result.amount===0?'Đã khép hồ sơ.':'Đã ghi nhận chi trả mô phỏng '+amount(result.amount)+'.');
+    await B.refresh();
+   }catch(e){if(dlg.open)$('#tranche-error').textContent=e.message;else toast(e.message);}
+   finally{posting=false;$('#save-tranche').disabled=false;}
+  };
  }
 
  async function evaluateRules(){
@@ -209,13 +360,12 @@
  }
  function renderActions(){
   const c=selected,area=$('#detail-actions'),q=queueIndex(c),{ready,blocking}=decisionReadiness();
-  if(!pending(c)){area.innerHTML='<div class="blocked-hint">Hồ sơ đã hoàn tất. Bạn có thể xem chứng từ và lịch sử xử lý.</div>';return;}
+  if(!pending(c)){area.innerHTML='<div class="action-bar done"><p class="blocked-hint">Hồ sơ đã hoàn tất. Bạn có thể xem chứng từ và lịch sử xử lý.</p></div>';return;}
   let buttons='';
   if(q===0)buttons='<button class="btn danger" id="staff-reject" '+(ready?'':'disabled')+'>Xác nhận từ chối</button>';
   else if(q===2)buttons='<button class="btn danger" id="staff-reject" '+(ready?'':'disabled')+'>Từ chối</button><button class="btn primary" id="staff-approve" '+(ready&&!blocking?'':'disabled')+'>Phê duyệt điều kiện</button>';
-  else if(q===3)buttons='<button class="btn" disabled>Lưu số tiền</button><button class="btn primary" disabled>Chi trả mô phỏng</button>';
-  const hint=c.workflowStatus==='PENDING_INFO'?'Đang chờ khách hàng bổ sung hồ sơ.':q===3?'Đã duyệt điều kiện. Hồ sơ đang chờ nhập số tiền chi trả.':!ready?'Chờ OCR và đối chiếu hoàn tất để lưu quyết định.':blocking?'Hồ sơ còn lỗi điều kiện hoặc chứng từ; chưa thể phê duyệt.':'Phê duyệt điều kiện sẽ chuyển hồ sơ sang Chờ chi trả.';
-  area.innerHTML='<div class="section-actions">'+(canRequest(c)?'<button class="btn" id="request-info">Yêu cầu bổ sung</button>':'')+buttons+'</div><div class="blocked-hint">'+hint+'</div>';
+  const hint=c.workflowStatus==='PENDING_INFO'?'Đang chờ khách hàng bổ sung hồ sơ.':q===3?'Đã duyệt điều kiện. Đối chiếu và xác nhận từng dòng chi phí bên dưới.':!ready?'Chờ OCR và đối chiếu hoàn tất để lưu quyết định.':blocking?'Hồ sơ còn lỗi điều kiện hoặc chứng từ; chưa thể phê duyệt.':'Phê duyệt điều kiện sẽ chuyển hồ sơ sang Chờ chi trả.';
+  area.innerHTML='<div class="action-bar"><p class="blocked-hint">'+hint+'</p><div class="section-actions">'+(canRequest(c)?'<button class="btn" id="request-info">Yêu cầu bổ sung</button>':'')+buttons+'</div></div>';
   if($('#request-info'))$('#request-info').onclick=openSupplement;
   if($('#staff-reject'))$('#staff-reject').onclick=()=>openDecision(c.workflowStatus==='AUTO_REJECTED'?'CONFIRM_REJECTION':'REJECT_MANUAL');
   if($('#staff-approve'))$('#staff-approve').onclick=()=>openDecision('APPROVE_CONDITIONS');
@@ -274,7 +424,7 @@
  ['Xem mã lỗi, bằng chứng và quy tắc liên quan.','Khách hàng chỉ nhận từ chối chính thức sau quyết định của nhân viên.','Ca đặc biệt cần chuyển thẩm định ngoại lệ.'],
  ['Xem tệp gốc và chọn đúng loại giấy tờ cần bổ sung.','Ghi rõ yêu cầu chụp lại hoặc thông tin còn thiếu.','Khách hàng gửi bổ sung trên cùng mã hồ sơ; lưu phiên bản mới.'],
  ['Đối chiếu lời khai, OCR và dữ liệu hợp đồng.','Hồ sơ mới chờ OCR chưa được xem là đủ điều kiện.','Chỉ duyệt điều kiện tại tab này; không nhập số tiền.'],
- ['Chỉ tiếp nhận hồ sơ đã được duyệt điều kiện.','Đọc bảng kê và nhập số tiền duyệt chi trả.','Đối soát thông tin thụ hưởng trước thanh toán mô phỏng.']
+ ['Chỉ tiếp nhận hồ sơ đã được duyệt điều kiện.','Đối chiếu bảng kê, phân loại và xác nhận từng dòng chi phí.','Đối soát thông tin thụ hưởng trước thanh toán mô phỏng.']
  ][i].map(s=>'<li>'+s+'</li>').join('')}</ul></section>`).join('')+'</div>'+`<div class="notice">${icon('info')}<span><b>Ưu tiên khi có nhiều lỗi:</b> thiếu/lỗi chứng từ → Tab 2; vi phạm điều kiện hoặc trùng hóa đơn → Tab 1; cảnh báo cần thẩm định → Tab 3. Tab 4 chỉ dành cho hồ sơ đã duyệt điều kiện. Thứ tự này được áp dụng khi có kết quả quy tắc, không suy đoán từ lời khai.</span></div>`;syncHeader();
  }
  function navigate(){
@@ -282,6 +432,7 @@
   const match=/^#claim\/(.+)$/.exec(hash);
   if(match){openDetail(decodeURIComponent(match[1]));return;}loadToken++;viewerToken++;
   if(hash==='#history')renderHistory();else if(hash==='#guide')renderGuide();else renderQueue();
+  enterView();
  }
  window.addEventListener('hashchange',navigate);
  window.addEventListener('claimdesk-changed',()=>{

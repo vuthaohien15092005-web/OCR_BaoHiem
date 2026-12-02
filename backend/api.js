@@ -15,9 +15,9 @@ async function body(req,max=128*1024){
  for await(const c of req){size+=c.length;if(size>max)claims.fail('Tệp hoặc yêu cầu vượt giới hạn dung lượng.',413);chunks.push(c);}
  return Buffer.concat(chunks);
 }
-async function jsonBody(req){
+async function jsonBody(req,max){
  if(!String(req.headers['content-type']).startsWith('application/json'))claims.fail('Yêu cầu phải dùng JSON.',415);
- try{return JSON.parse((await body(req)).toString('utf8'));}catch(e){if(e.status)throw e;claims.fail('JSON không hợp lệ.');}
+ try{return JSON.parse((await body(req,max)).toString('utf8'));}catch(e){if(e.status)throw e;claims.fail('JSON không hợp lệ.');}
 }
 function mimeFor(buffer,filename,category){
  const ext=path.extname(filename).toLowerCase();
@@ -55,6 +55,21 @@ async function handle(req,res,url){
   if(rulesMatch&&req.method==='POST'){await jsonBody(req);return json(res,200,await require('./rules').evaluate(rulesMatch[1],user));}
   const decisionMatch=/^\/api\/staff\/claims\/(CLM-[\w-]{1,45})\/decision$/.exec(url.pathname);
   if(decisionMatch&&req.method==='POST')return json(res,200,await require('./decisions').decide(user,decisionMatch[1],await jsonBody(req)));
+  const settlementMatch=/^\/api\/staff\/claims\/(CLM-[\w-]{1,45})\/(lines|tranche)$/.exec(url.pathname);
+  if(settlementMatch){
+   if(!claims.staff(user))claims.fail('Chỉ nhân viên được xử lý chi trả.',403);
+   const [,number,resource]=settlementMatch,settlement=require('./settlement');
+   if(resource==='lines'&&req.method==='GET'){
+    const origin=process.env.PUBLIC_ORIGIN||'http://'+req.headers.host;
+    if((req.headers.origin&&req.headers.origin!==origin)||['same-site','cross-site'].includes(req.headers['sec-fetch-site']))
+     claims.fail('Nguồn yêu cầu không hợp lệ.',403);
+    return json(res,200,await settlement.getLines(user,number));
+   }
+   if(req.method==='POST'){
+    const data=await jsonBody(req,resource==='lines'?4*1024*1024:undefined);
+    return json(res,200,await (resource==='lines'?settlement.confirmLines:settlement.payTranche)(user,number,data));
+   }
+  }
   if(url.pathname==='/api/logout'&&req.method==='POST'){await auth.logout(req,res);return json(res,200,{ok:true});}
   if(url.pathname==='/api/me'&&req.method==='GET')return json(res,200,{user});
   const staffMatch=/^\/api\/staff\/claims\/(CLM-[\w-]{1,45})(\/supplement)?$/.exec(url.pathname);
