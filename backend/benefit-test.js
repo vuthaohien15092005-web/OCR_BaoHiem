@@ -90,8 +90,9 @@ async function checkSettlement() {
   if (sql.includes('sp_getapplock')) return [];
   if (sql.includes('FROM ins.AppUser')) return [[{UserId: 1}], [claim]];
   if (sql.includes('FROM ins.ClaimEvent') && sql.includes('PaymentAttemptId FROM')) return [[], []];
-  if (sql.includes('SELECT a.*,f.DocumentTypeCode')) return [saved, [], []];
-  if (sql.includes('ApprovalDetailsJson')) return [[{...config, ...scenario.config}], scenario.rules];
+  if (sql.includes('SELECT a.*,f.DocumentTypeCode')) return [saved, [], [], [], [],
+   [{DetailsJson:JSON.stringify({sourceKey:require('node:crypto').createHash('sha256').update('[]').digest('hex'),paidEvaluationId:null})}]];
+  if (sql.includes('ApprovalDetailsJson')) return [[{...config, ...scenario.config}], scenario.rules, []];
   if (sql.includes('usp_SaveSettlement')) return [[{SettlementId: 1}]];
   if (sql.includes('usp_ExecuteMockPayment')) {
    paymentCalls++;
@@ -118,8 +119,12 @@ async function checkSettlement() {
   {name: 'UNKNOWN with current acknowledgment', rule: warning, acknowledgeWarnings: true},
   {name: 'UNKNOWN without acknowledgment', rule: warning, acknowledgeWarnings: false, blockedBy: 'R4_2'},
   {name: 'UNKNOWN with stale acknowledgment', rule: warning, acknowledgeWarnings: true, evaluationId: 9, blockedBy: 'R4_2'},
+  {name: 'UNKNOWN on AUTO_REJECTED route with acknowledgment',
+   rule: {RuleCode: 'R2_1', Outcome: 'UNKNOWN', FailureRoute: 'AUTO_REJECTED'}, acknowledgeWarnings: true},
+  {name: 'UNKNOWN on AUTO_REJECTED route without acknowledgment',
+   rule: {RuleCode: 'R2_1', Outcome: 'UNKNOWN', FailureRoute: 'AUTO_REJECTED'}, acknowledgeWarnings: false, blockedBy: 'R2_1'},
   {name: 'FAIL on a blocking route despite acknowledgment',
-   rule: {RuleCode: 'R4_1', FailureRoute: 'AUTO_REJECTED'}, acknowledgeWarnings: true, blockedBy: 'R4_1'},
+   rule: {RuleCode: 'R4_1', Outcome: 'FAIL', FailureRoute: 'AUTO_REJECTED'}, acknowledgeWarnings: true, blockedBy: 'R4_1'},
   {name: 'Paid duplicate despite acknowledgment', rule: warning, acknowledgeWarnings: true, duplicate: true, blockedBy: 'R4_1'},
  ]) {
   scenario = {rules: [rule], config: {Duplicate: duplicate,

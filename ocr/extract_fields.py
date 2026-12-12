@@ -3,7 +3,7 @@ import re,unicodedata
 from datetime import date,timedelta
 from decimal import Decimal
 
-VERSION="vi-doc-labels-1.5"
+VERSION="vi-doc-labels-1.6"
 def fold(s):
  return "".join(c for c in unicodedata.normalize("NFD",s.replace("Đ","D").replace("đ","d")) if unicodedata.category(c)!="Mn").lower()
 
@@ -19,10 +19,10 @@ LABELS={
  "DISCHARGE_DATE":r"(?:ngay\s*(?:xuat|ra)\s*vien)",
  "DIAGNOSIS_TEXT":r"(?:ch[ae]n\s*doan(?:\s*ban\s*dau|\s*ra\s*vien)?)",
  "ICD10_CODE":r"(?:ma\s*(?:benh\s*)?icd[\s-]*10|icd[\s-]*10|ma\s*benh)",
- "INVOICE_NUMBER":r"(?:so\s*hoa\s*don|so\s*phieu|so\s*hd)",
- "TEMPLATE_NUMBER":r"(?:mau\s*so)",
- "SERIES":r"(?:ky\s*hieu(?:\s*hoa\s*don)?)",
- "SELLER_TAX_CODE":r"(?:ma\s*so\s*thue|mst)",
+ "INVOICE_NUMBER":r"(?:s[oeb06]\s*h[o0e]a\s*don|s[oeb06]\s*phieu|s[oeb06]\s*hd)",
+ "TEMPLATE_NUMBER":r"(?:mau\s*s[oae0b6])",
+ "SERIES":r"(?:k[yi]\s*hieu(?:\s*hoa\s*don)?)",
+ "SELLER_TAX_CODE":r"(?:ma\s*s[oeb06]\s*thue|mst)",
  "LOOKUP_CODE":r"(?:ma\s*tra\s*cuu)",
  "TOTAL_AMOUNT":r"(?:tong\s*cong\s*(?:tien\s*thanh\s*toan|vien\s*phi(?:\s*\(\s*khong\s*vat\s*\))?)|tong\s*(?:cong\s*)?(?:thanh\s*toan|chi\s*phi|tien)|tong\s*cong|cong\s*thanh\s*tien|total(?:\s*amount)?)",
  "SELLER_NAME":r"(?:ten\s*don\s*vi\s*ban|don\s*vi\s*ban\s*hang|ten\s*nguoi\s*ban|nguoi\s*ban\s*hang)",
@@ -204,7 +204,7 @@ def parse(lines,category,all_fields=True,items=None):
       raw=f"{raw} {cell['text']}".strip()
      elif current.endswith("/") and re.fullmatch(r"[A-Za-z0-9]+",separator):
       raw=f"{raw} {separator}"
-   if not raw and code in {"PATIENT_NAME","TOTAL_AMOUNT"} and category in {"INVOICE","COST_STATEMENT"}:
+   if not raw and (category=="INVOICE" and code in {"PATIENT_NAME","TOTAL_AMOUNT","INVOICE_NUMBER","TEMPLATE_NUMBER","SELLER_TAX_CODE","INVOICE_DATE","LOOKUP_CODE"} or category=="COST_STATEMENT" and code in {"PATIENT_NAME","TOTAL_AMOUNT","MEDICAL_DATE","ICD10_CODE"}):
     cell=right_cell(line,lines)
     if cell:raw=cell["text"];line=cell
    if not raw:continue
@@ -261,10 +261,25 @@ def parse(lines,category,all_fields=True,items=None):
  return list(found.values())
 
 def check_total(total,items):
- if items and abs(sum(Decimal(item["amount"]) for item in items)-Decimal(total["value"]))>1000:
-  # The current backend still accepts a LOW_CONFIDENCE value. Keep only the
-  # raw evidence here so an unreconciled total cannot enter the rules.
-  total.update(value=None,status="LOW_CONFIDENCE",reason="LINE_ITEMS_TOTAL_MISMATCH")
+ if items:
+  items_sum=sum(Decimal(item["amount"]) for item in items)
+  diff=abs(items_sum-Decimal(total["value"]))
+  if diff>1000:
+   # Preserve the printed total so rules do not misreport it as missing;
+   # flag the mismatch with both totals for staff review.
+   total.update(status="LOW_CONFIDENCE",reason="LINE_ITEMS_TOTAL_MISMATCH",
+                itemsTotal=str(items_sum),difference=str(diff))
+
+def check_invoice_lookup(fields):
+ invoice=next((f for f in fields if f["code"]=="INVOICE_NUMBER" and f.get("value")),None)
+ lookup=next((f for f in fields if f["code"]=="LOOKUP_CODE" and f.get("value")),None)
+ if not invoice or not lookup or not invoice["value"].isdigit() or len(invoice["value"])<6:return
+ m=re.search(r"[-_](\d+)$",lookup["value"])
+ if not m or len(m[1])!=len(invoice["value"]):return
+ suffix=m[1]
+ if suffix!=invoice["value"] and sum(a!=b for a,b in zip(invoice["value"],suffix))<=2:
+  alts=sorted({invoice["value"],suffix,*(invoice.get("alternatives") or ())})
+  invoice.update(status="LOW_CONFIDENCE",alternatives=alts,reason="INVOICE_LOOKUP_MISMATCH")
 
 PRICE_COLUMN=re.compile(r"\bdon\s*gia\b")
 QTY_COLUMN=re.compile(r"\b(?:so\s*luong|sl)\b")

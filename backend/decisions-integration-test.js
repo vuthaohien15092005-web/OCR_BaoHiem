@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {query}=require('./db'),{evaluate}=require('./rules');
-const base='http://127.0.0.1:4173',prefix='DECISIONTEST-'+crypto.randomBytes(4).toString('hex'),numbers=[],cookies=[];
+const base='http://127.0.0.1:'+(process.env.PORT||4173),prefix='DECISIONTEST-'+crypto.randomBytes(4).toString('hex'),numbers=[],cookies=[];
 let staffCookie,customerCookie,count=0;
 const check=(v,label)=>{assert.ok(v,label);count++;};
 async function post(url,data,cookie){const r=await fetch(base+url,{method:'POST',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie||''},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};}
@@ -9,13 +9,13 @@ async function login(username){
  const text=await fs.readFile('.local-accounts.txt','utf8'),password=text.split(/\r?\n/).find(l=>l.startsWith(username+' : ')).split(' : ')[1];
  const r=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username,password})});check(r.status===200,'login '+username);const cookie=r.headers.get('set-cookie').split(';')[0];cookies.push(cookie);return cookie;
 }
-async function fixture(num,status='VALID',inactive=false,run=true){
+async function fixture(num,status='VALID',inactive=false,run=true,icd='J02.9'){
  const number='CLM-'+prefix+'-'+numbers.length;numbers.push(number);
  const field=(FieldCode,NormalizedValue)=>({FieldCode,NormalizedValue});
  const docs=[
   {type:'INVOICE',fields:{PATIENT_NAME:'Nguyễn Văn An',TEMPLATE_NUMBER:'TEST-01',SERIES:'TEST/26E',INVOICE_NUMBER:num,SELLER_TAX_CODE:prefix,TOTAL_AMOUNT:'2500000',INVOICE_DATE:'2026-10-15'}},
-  {type:'COST_STATEMENT',fields:{PATIENT_NAME:'Nguyễn Văn An',TOTAL_AMOUNT:'2500000',MEDICAL_DATE:'2026-10-15',ICD10_CODE:'J02.9'}},
-  {type:'PRESCRIPTION',fields:{PATIENT_NAME:'Nguyễn Văn An',PRESCRIPTION_DATE:'2026-10-15',ICD10_CODE:'J02.9'}}
+  {type:'COST_STATEMENT',fields:{PATIENT_NAME:'Nguyễn Văn An',TOTAL_AMOUNT:'2500000',MEDICAL_DATE:'2026-10-15',ICD10_CODE:icd}},
+  {type:'PRESCRIPTION',fields:{PATIENT_NAME:'Nguyễn Văn An',PRESCRIPTION_DATE:'2026-10-15',ICD10_CODE:icd}}
  ].map(d=>({...d,storage:crypto.randomUUID()+'.png',fields:Object.entries(d.fields).map(([k,v])=>field(k,v))}));
  await query(`SET XACT_ABORT ON;BEGIN TRANSACTION;
  IF NOT EXISTS(SELECT 1 FROM ins.MockTaxInvoice WHERE SellerTaxCode=@tax AND InvoiceNumber=@num)
@@ -93,9 +93,26 @@ async function run(){
  const j=await fixture('0010'),jp=await payload(j);
  await fixture('0010');
  check((await decide(j,jp)).status===409,'new duplicate after evaluation requires recheck');
- const k=await fixture('0011'),l=await fixture('0011'),lp=await payload(l);
- await query("UPDATE ins.Claim SET WorkflowStatus='PAID',SettlementStage='PAID_SUCCESS' WHERE ClaimNumber=@k",{k});
+ const k=await fixture('0011');
+ assert.equal((await decide(k,await payload(k))).status,200);
+ const l=await fixture('0011'),lp=await payload(l);
+ await query(`DECLARE @cid bigint=(SELECT ClaimId FROM ins.Claim WHERE ClaimNumber=@k),
+  @actor bigint=(SELECT UserId FROM ins.AppUser WHERE Username='demo.staff');
+  EXEC ins.usp_SaveSettlement @ClaimId=@cid,@ActorUserId=@actor,@ApprovedAmount=100000,@CalculationNote=N'Isolated test fixture';
+  EXEC ins.usp_ExecuteMockPayment @ClaimId=@cid,@ActorUserId=@actor,@IdempotencyKey=@request,@SimulateSuccess=1;`,{k,request:crypto.randomUUID()});
  check((await decide(l,{...lp,acknowledgeWarnings:true})).status===409,'newly paid duplicate prevents approval');
+ // BUG-08: unknown ICD-10 sets AUTO_REJECTED rules R2_1/R2_2/R2_3 to UNKNOWN; reviewer can approve with warning acknowledgement.
+ const m=await fixture('0012','VALID',false,true,'K35.8'),mp=await payload(m);
+ check((await decide(m,mp)).status===409,'unknown ICD-10 requires warning acknowledgement');
+ const mApproved=await decide(m,{...mp,acknowledgeWarnings:true});
+ check(mApproved.status===200&&mApproved.body.WorkflowStatus==='PAYMENT_SETTLEMENT','unknown ICD-10 can be approved after verifying warnings');
+ const mLines=await(await fetch(base+'/api/staff/claims/'+m+'/lines',{headers:{Cookie:staffCookie}})).json();
+ check(!mLines.benefit.reasons.some(r=>/Rule R2_/.test(r)),'acknowledged UNKNOWN R2 rules do not block settlement');
+ // BUG-20 (backend): supplement request is refused once in PAYMENT_SETTLEMENT.
+ check((await post('/api/staff/claims/'+m+'/supplement',{version:1,requestId:crypto.randomUUID(),note:'Kiểm thử chặn bổ sung',items:[{category:'INVOICE',issue:'OTHER'}]},staffCookie)).status===409,'supplement refused in PAYMENT_SETTLEMENT');
+ // BUG-10 (reject exit): unpaid claim in PAYMENT_SETTLEMENT can still be rejected manually.
+ const mReject=await decide(m,await payload(m,'REJECT_MANUAL'));
+ check(mReject.status===200&&mReject.body.WorkflowStatus==='REJECTED','unpaid PAYMENT_SETTLEMENT claim can exit via REJECT_MANUAL');
  await assert.rejects(()=>require('./decisions').decide({id:1,role:'FINANCE'},a,p));count++;
  await fs.mkdir('test-results',{recursive:true});await fs.writeFile('test-results/decisions-integration-report.json',JSON.stringify({passed:true,checks:count,isolatedFixtures:true,noUserClaimsChanged:true},null,2));
  console.log('PASS: '+count+' decision checks (approval, rejection, ownership, warnings, concurrent/stale actions, notifications and no payment).');
@@ -103,6 +120,8 @@ async function run(){
 async function cleanup(){
  await query(`SET XACT_ABORT ON;BEGIN TRANSACTION;
  SELECT ClaimId INTO #ids FROM ins.Claim WHERE ClaimNumber IN(SELECT value FROM OPENJSON(@numbers));
+ DELETE ins.PaymentAttempt WHERE ClaimId IN(SELECT ClaimId FROM #ids);
+ DELETE ins.Settlement WHERE ClaimId IN(SELECT ClaimId FROM #ids);
  DELETE dm FROM ins.DuplicateMatch dm WHERE dm.InvoiceSnapshotId IN(SELECT InvoiceSnapshotId FROM ins.InvoiceSnapshot WHERE ClaimId IN(SELECT ClaimId FROM #ids)) OR dm.MatchedInvoiceSnapshotId IN(SELECT InvoiceSnapshotId FROM ins.InvoiceSnapshot WHERE ClaimId IN(SELECT ClaimId FROM #ids));
  DELETE tv FROM ins.TaxVerification tv JOIN ins.InvoiceSnapshot i ON i.InvoiceSnapshotId=tv.InvoiceSnapshotId WHERE i.ClaimId IN(SELECT ClaimId FROM #ids);
  DELETE ins.InvoiceSnapshot WHERE ClaimId IN(SELECT ClaimId FROM #ids);

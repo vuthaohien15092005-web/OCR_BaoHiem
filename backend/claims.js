@@ -1,6 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const {query}=require('./db');
+const {activeFile}=require('./active-files');
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const requiredDocs=t=>['INVOICE','COST_STATEMENT',t==='INPATIENT'?'DISCHARGE_SUMMARY':'PRESCRIPTION'];
 const staff=u=>['STAFF','ASSESSOR','FINANCE','ADMIN'].includes(u.role);
@@ -29,7 +30,8 @@ async function list(user){
  SELECT c.ClaimNumber,f.DocumentFileId,f.OriginalFileName,f.MimeType,f.FileSizeBytes,f.DocumentTypeCode,CONVERT(varchar(64),f.Sha256,2) ContentHash,u.UploadId
  FROM ins.Claim c CROSS APPLY(SELECT TOP(1) SubmissionId FROM ins.ClaimSubmission WHERE ClaimId=c.ClaimId ORDER BY SubmissionNo DESC)s
  JOIN ins.SubmissionDocument sd ON sd.SubmissionId=s.SubmissionId JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId
- LEFT JOIN ins.PortalUpload u ON u.DocumentFileId=f.DocumentFileId WHERE c.CustomerUserId=@uid OR @all=1;
+ LEFT JOIN ins.PortalUpload u ON u.DocumentFileId=f.DocumentFileId
+ WHERE (c.CustomerUserId=@uid OR @all=1) AND ${activeFile('f','s.SubmissionId')};
  SELECT n.NotificationId,c.ClaimNumber,n.Title,n.Body,n.CreatedAt,n.ReadAt FROM ins.NotificationOutbox n
  JOIN ins.Claim c ON c.ClaimId=n.ClaimId WHERE n.ChannelCode='PORTAL' AND (n.RecipientUserId=@uid OR @all=1)
  ORDER BY n.CreatedAt;
@@ -76,12 +78,19 @@ function uuid(v){return typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9
 async function submit(user,body){
  if(user.role!=='CUSTOMER')fail('Chỉ tài khoản khách hàng được gửi hồ sơ.',403);
  const f=validate(body.form,body.fileIds);
+ const replacements=body.form.documentReplacements??[];
+ if(!Array.isArray(replacements)||replacements.length>body.fileIds.length||
+    replacements.some(r=>!r||!body.existingId||!body.fileIds.includes(r.uploadId)||
+      !Number.isSafeInteger(r.replacesFileId)||r.replacesFileId<1)||
+    new Set(replacements.map(r=>r.uploadId)).size!==replacements.length||
+    new Set(replacements.map(r=>r.replacesFileId)).size!==replacements.length)fail('Danh sách chứng từ thay thế không hợp lệ.');
  if(!uuid(body.requestId))fail('Mã yêu cầu không hợp lệ.');
  if(body.existingId&&!/^CLM-[\w-]{1,45}$/.test(body.existingId))fail('Mã hồ sơ không hợp lệ.');
  const claimNumber='CLM-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+crypto.randomBytes(6).toString('hex').toUpperCase();
  const parameters={uid:user.id,requestId:body.requestId,number:claimNumber,old:body.existingId||null,version:Number(body.version)||0,
   policy:f.policy,member:f.member,treatment:f.treatment,visit:f.visitDate||null,admission:f.admissionDate||null,discharge:f.dischargeDate||null,
-  hospital:f.hospital,province:f.province,diagnosis:f.diagnosis,payee:f.payee,bank:f.bank,account:f.bankAccount,ids:JSON.stringify(body.fileIds)};
+  hospital:f.hospital,province:f.province,diagnosis:f.diagnosis,payee:f.payee,bank:f.bank,account:f.bankAccount,ids:JSON.stringify(body.fileIds),
+  replacements:JSON.stringify(replacements)};
  let sets;
  try{sets=await query(`SET XACT_ABORT ON; BEGIN TRANSACTION;
  DECLARE @lock int; EXEC @lock=sys.sp_getapplock @Resource=@requestId,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=10000;
@@ -98,6 +107,14 @@ async function submit(user,body){
   WHERE ClaimNumber=@old AND CustomerUserId=@uid AND WorkflowStatus='PENDING_INFO' AND CurrentDataVersion=@version AND PolicyId=@pid AND PolicyMemberId=@mid;
   IF @cid IS NULL THROW 52003,'Claim changed or not awaiting information',1;
   SELECT @no=MAX(SubmissionNo)+1 FROM ins.ClaimSubmission WHERE ClaimId=@cid;
+  IF EXISTS(SELECT 1 FROM ins.PaymentAttempt WHERE ClaimId=@cid AND StatusCode IN('SUCCEEDED','CREATED','PROCESSING','UNKNOWN'))
+   AND EXISTS(SELECT 1 FROM ins.ClaimSubmission s WHERE s.ClaimId=@cid AND s.SubmissionNo=@no-1 AND (
+    s.TreatmentType<>@treatment
+    OR ISNULL(CONVERT(varchar(10),s.VisitDate,23),'')<>ISNULL(@visit,'')
+    OR ISNULL(CONVERT(varchar(10),s.AdmissionDate,23),'')<>ISNULL(@admission,'')
+    OR ISNULL(CONVERT(varchar(10),s.DischargeDate,23),'')<>ISNULL(@discharge,'')
+    OR s.PayeeName<>@payee OR s.BankName<>@bank OR s.BankAccountNumber<>@account))
+   THROW 52011,'Locked fields changed after payment',1;
  END;
  DECLARE @files TABLE(UploadId uniqueidentifier,DocumentFileId bigint,DocumentTypeCode varchar(30));
  INSERT @files SELECT u.UploadId,u.DocumentFileId,u.DocumentTypeCode FROM ins.PortalUpload u WITH(UPDLOCK,HOLDLOCK)
@@ -105,14 +122,36 @@ async function submit(user,body){
  WHERE u.UploadId IN(SELECT CONVERT(uniqueidentifier,value) FROM OPENJSON(@ids)) AND u.UserId=@uid
  AND (u.DocumentFileId IS NULL OR d.ClaimId=@cid);
  IF (SELECT COUNT(*) FROM @files)<>(SELECT COUNT(*) FROM OPENJSON(@ids)) THROW 52004,'Files missing or ownership invalid',1;
+ DECLARE @replace TABLE(uploadId uniqueidentifier PRIMARY KEY,replacesFileId bigint);
+ INSERT @replace SELECT uploadId,replacesFileId FROM OPENJSON(@replacements) WITH(uploadId uniqueidentifier,replacesFileId bigint);
+ IF EXISTS(SELECT 1 FROM @replace r WHERE NOT EXISTS(
+  SELECT 1 FROM @files f JOIN ins.DocumentFile oldFile
+   ON oldFile.DocumentFileId=r.replacesFileId AND oldFile.DocumentTypeCode=f.DocumentTypeCode AND oldFile.ClaimId=@cid
+  JOIN ins.SubmissionDocument sd ON sd.DocumentFileId=oldFile.DocumentFileId
+  JOIN ins.ClaimSubmission s ON s.SubmissionId=sd.SubmissionId
+  WHERE f.UploadId=r.uploadId AND f.DocumentFileId IS NULL AND s.SubmissionNo=@no-1
+   AND ${activeFile('oldFile','s.SubmissionId')}
+ )) THROW 52009,'Replacement invalid',1;
  IF EXISTS(SELECT 1 FROM @files a JOIN ins.PortalUpload ua ON ua.UploadId=a.UploadId
  JOIN @files b ON b.DocumentTypeCode<>a.DocumentTypeCode JOIN ins.PortalUpload ub ON ub.UploadId=b.UploadId AND ub.Sha256=ua.Sha256)
  THROW 52008,'Duplicate document content across types',1;
- IF EXISTS(SELECT 1 FROM @files WHERE DocumentTypeCode NOT IN('INVOICE','COST_STATEMENT',CASE WHEN @treatment='INPATIENT' THEN 'DISCHARGE_SUMMARY' ELSE 'PRESCRIPTION' END))
- OR EXISTS(SELECT DocumentTypeCode FROM @files GROUP BY DocumentTypeCode HAVING COUNT(*)>5)
- OR NOT EXISTS(SELECT 1 FROM @files WHERE DocumentTypeCode='INVOICE')
- OR NOT EXISTS(SELECT 1 FROM @files WHERE DocumentTypeCode='COST_STATEMENT')
- OR NOT EXISTS(SELECT 1 FROM @files WHERE DocumentTypeCode=CASE WHEN @treatment='INPATIENT' THEN 'DISCHARGE_SUMMARY' ELSE 'PRESCRIPTION' END)
+ DECLARE @active TABLE(DocumentTypeCode varchar(30),Sha256 binary(32));
+ INSERT @active SELECT f.DocumentTypeCode,u.Sha256 FROM @files f JOIN ins.PortalUpload u ON u.UploadId=f.UploadId
+ WHERE f.DocumentFileId IS NULL OR (
+  NOT EXISTS(SELECT 1 FROM @replace r WHERE r.replacesFileId=f.DocumentFileId)
+  AND EXISTS(SELECT 1 FROM ins.DocumentFile prior
+   JOIN ins.SubmissionDocument sd ON sd.DocumentFileId=prior.DocumentFileId
+   JOIN ins.ClaimSubmission s ON s.SubmissionId=sd.SubmissionId
+   WHERE prior.DocumentFileId=f.DocumentFileId AND s.SubmissionNo=@no-1 AND ${activeFile('prior','s.SubmissionId')}));
+ IF EXISTS(SELECT 1 FROM @active GROUP BY DocumentTypeCode,Sha256 HAVING COUNT(*)>1)
+  THROW 52010,'Identical active documents',1;
+ IF (SELECT COUNT(*) FROM @active)<>(SELECT COUNT(*) FROM @files f
+  WHERE NOT EXISTS(SELECT 1 FROM @replace r WHERE r.replacesFileId=f.DocumentFileId))
+ OR EXISTS(SELECT 1 FROM @active WHERE DocumentTypeCode NOT IN('INVOICE','COST_STATEMENT',CASE WHEN @treatment='INPATIENT' THEN 'DISCHARGE_SUMMARY' ELSE 'PRESCRIPTION' END))
+ OR EXISTS(SELECT DocumentTypeCode FROM @active GROUP BY DocumentTypeCode HAVING COUNT(*)>5)
+ OR NOT EXISTS(SELECT 1 FROM @active WHERE DocumentTypeCode='INVOICE')
+ OR NOT EXISTS(SELECT 1 FROM @active WHERE DocumentTypeCode='COST_STATEMENT')
+ OR NOT EXISTS(SELECT 1 FROM @active WHERE DocumentTypeCode=CASE WHEN @treatment='INPATIENT' THEN 'DISCHARGE_SUMMARY' ELSE 'PRESCRIPTION' END)
  THROW 52005,'Required documents invalid',1;
  IF @cid IS NOT NULL AND EXISTS(
   SELECT 1 FROM ins.ClaimSubmission s WHERE s.ClaimId=@cid AND s.SubmissionNo=@no-1
@@ -136,8 +175,9 @@ async function submit(user,body){
  DECLARE uploads CURSOR LOCAL FAST_FORWARD FOR SELECT UploadId FROM @files WHERE DocumentFileId IS NULL;
  OPEN uploads; FETCH NEXT FROM uploads INTO @upload;
  WHILE @@FETCH_STATUS=0 BEGIN
-  INSERT ins.DocumentFile(ClaimId,DocumentTypeCode,OriginalFileName,StorageKey,MimeType,FileSizeBytes,Sha256,UploadedBy)
-  SELECT @cid,DocumentTypeCode,OriginalFileName,StorageKey,MimeType,FileSizeBytes,Sha256,@uid FROM ins.PortalUpload WHERE UploadId=@upload;
+  INSERT ins.DocumentFile(ClaimId,DocumentTypeCode,OriginalFileName,StorageKey,MimeType,FileSizeBytes,Sha256,UploadedBy,ReplacesFileId)
+  SELECT @cid,u.DocumentTypeCode,u.OriginalFileName,u.StorageKey,u.MimeType,u.FileSizeBytes,u.Sha256,@uid,r.replacesFileId
+  FROM ins.PortalUpload u LEFT JOIN @replace r ON r.uploadId=u.UploadId WHERE u.UploadId=@upload;
   SET @file=SCOPE_IDENTITY(); UPDATE ins.PortalUpload SET DocumentFileId=@file WHERE UploadId=@upload;
   FETCH NEXT FROM uploads INTO @upload;
  END; CLOSE uploads; DEALLOCATE uploads;
@@ -147,7 +187,7 @@ async function submit(user,body){
  INSERT ins.ClaimEvent(ClaimId,ActorUserId,EventType,ToStatus,ReferenceType,ReferenceId)
  VALUES(@cid,@uid,CASE WHEN @old IS NULL THEN 'CUSTOMER_SUBMITTED' ELSE 'CUSTOMER_RESUBMITTED' END,'SUBMITTED','ClaimSubmission',@submission);
  SELECT ClaimNumber FROM ins.Claim WHERE ClaimId=@cid; COMMIT;`,parameters);}
- catch(e){if(/Duplicate document content/.test(e.message))fail('Cùng một tệp đang được dùng ở nhiều loại chứng từ. Vui lòng tải đúng hóa đơn, bảng kê và đơn thuốc/giấy ra viện riêng cho từng mục.',409);if(/Policy ownership|Claim changed|Files missing|Required documents/.test(e.message))fail('Hợp đồng, trạng thái hoặc chứng từ không còn hợp lệ. Vui lòng tải lại dữ liệu.',409);throw e;}
+ catch(e){if(/Locked fields changed after payment/.test(e.message))fail('Hồ sơ đã có khoản chi trả nên không thể thay đổi loại điều trị, ngày khám/điều trị hoặc thông tin tài khoản nhận tiền.',409);if(/Identical active documents/.test(e.message))fail('Có tệp trùng nội dung trong cùng loại chứng từ. Vui lòng chỉ giữ một bản.',409);if(/Replacement invalid/.test(e.message))fail('Chứng từ cần thay thế không còn hợp lệ. Vui lòng tải lại hồ sơ.',409);if(/Duplicate document content/.test(e.message))fail('Cùng một tệp đang được dùng ở nhiều loại chứng từ. Vui lòng tải đúng hóa đơn, bảng kê và đơn thuốc/giấy ra viện riêng cho từng mục.',409);if(/Policy ownership|Claim changed|Files missing|Required documents/.test(e.message))fail('Hợp đồng, trạng thái hoặc chứng từ không còn hợp lệ. Vui lòng tải lại dữ liệu.',409);throw e;}
  if(!sets[0]?.[0])fail('Mã yêu cầu đã được sử dụng.',409);
  return sets[0][0].ClaimNumber;
 }

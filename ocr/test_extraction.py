@@ -2,7 +2,7 @@
 import unittest
 from datetime import date, timedelta
 
-from extract_fields import line_items, parse, recover_series
+from extract_fields import check_invoice_lookup, line_items, parse, recover_series
 
 def fields(text,category="PRESCRIPTION"):
  return {f["code"]:f for f in parse([{"text":t,"confidence":1,"page":1,"box":None} for t in text.splitlines()],category)}
@@ -149,7 +149,8 @@ class ExtractionTests(unittest.TestCase):
   field=fields(f"{text}\nTổng cộng: 771,400","INVOICE")["TOTAL_AMOUNT"]
   self.assertEqual((field["status"],field["value"]),("READ","771400"))
   field=fields(f"{text}\nTổng cộng: 771,401","INVOICE")["TOTAL_AMOUNT"]
-  self.assertEqual((field["status"],field["value"],field["reason"]),("LOW_CONFIDENCE",None,"LINE_ITEMS_TOTAL_MISMATCH"))
+  self.assertEqual((field["status"],field["value"],field["reason"],field["itemsTotal"],field["difference"]),
+                   ("LOW_CONFIDENCE","771401","LINE_ITEMS_TOTAL_MISMATCH","770400","1001"))
 
  def test_cost_table_price_before_quantity(self):
   lines=[{"text":"STT Dịch vụ   Đơn giá  Số lượng  Thành tiền"},
@@ -191,5 +192,31 @@ class ExtractionTests(unittest.TestCase):
   main=[{"text":"3 Siêu âm 2 100.000 200.000","box":[10,90,475,110]},*lines]
   self.assertEqual([(item["lineNo"],item["amount"]) for item in line_items(main,[alternate])],
                    [(1,"200000"),(2,"600000"),(3,"200000")])
+
+ def test_damaged_invoice_labels_and_right_cells(self):
+  result=fields("Mau sé: DEMO-01\nKi hieu: DEMO/26E\nS6 héa don: 00010096\nMã sb thuế: MST-DEMO-001","INVOICE")
+  self.assertEqual(result["TEMPLATE_NUMBER"]["value"],"DEMO-01")
+  self.assertEqual(result["SERIES"]["value"],"DEMO/26E")
+  self.assertEqual(result["INVOICE_NUMBER"]["value"],"00010096")
+  self.assertEqual(result["SELLER_TAX_CODE"]["value"],"MST-DEMO-001")
+  cells=[{"text":"Mẫu số:","box":[10,10,120,35],"page":1},{"text":"DEMO-01","box":[220,12,350,36],"page":1},
+         {"text":"Số hóa đơn:","box":[10,50,150,75],"page":1},{"text":"00010096","box":[220,52,360,76],"page":1}]
+  cell_fields={f["code"]:f for f in parse(cells,"INVOICE")}
+  self.assertEqual(cell_fields["TEMPLATE_NUMBER"]["value"],"DEMO-01")
+  self.assertEqual(cell_fields["INVOICE_NUMBER"]["value"],"00010096")
+
+ def test_invoice_number_vs_lookup_code_mismatch_flags_low_confidence(self):
+  parsed=parse([{"text":"Số hóa đơn: 00010098","page":1,"box":None},
+                {"text":"Mã tra cứu: TRA-CUU-DEMO-00010096","page":1,"box":None}],"INVOICE")
+  check_invoice_lookup(parsed)
+  inv=next(f for f in parsed if f["code"]=="INVOICE_NUMBER")
+  self.assertEqual(inv["status"],"LOW_CONFIDENCE")
+  self.assertEqual(inv["alternatives"],["00010096","00010098"])
+  self.assertEqual(inv["reason"],"INVOICE_LOOKUP_MISMATCH")
+  # Matching suffix stays READ.
+  ok=parse([{"text":"Số hóa đơn: 00010096","page":1,"box":None},
+            {"text":"Mã tra cứu: TRA-CUU-DEMO-00010096","page":1,"box":None}],"INVOICE")
+  check_invoice_lookup(ok)
+  self.assertEqual(next(f for f in ok if f["code"]=="INVOICE_NUMBER")["status"],"READ")
 
 if __name__=="__main__":unittest.main()
