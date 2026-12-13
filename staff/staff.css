@@ -459,3 +459,34 @@ dialog::backdrop { background: rgba(15,23,42,.38); }
   .supp-item { grid-template-columns: 20px 1fr; }
   .supp-item select { grid-column: 2; }
 }
+
+/* CK: cảnh báo trục lợi, AI OCR, bảng điều hành */
+.fraud-block { border-radius: var(--r-sm); }
+.fraud-block.warn { padding: 10px 12px; background: var(--warn-soft); border: 1px solid #fde68a; }
+.fraud-ok { margin: 4px 0 8px; color: var(--ok); font-size: 13px; }
+.fraud-note { margin: 4px 0 8px; color: #92400e; font-size: 12.5px; }
+.ml-meter { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; min-width: 150px; }
+.ml-meter small { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ml-track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--bg-sunken); }
+.ml-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--brand); }
+.ml-fill.hot { background: var(--bad); }
+.ml-track i { position: absolute; top: -4px; width: 2px; height: 14px; background: var(--ink-2); border-radius: 1px; }
+.ai-box { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--brand-line); border-radius: var(--r-sm); background: var(--brand-soft); font-size: 13px; }
+.ai-box strong { display: block; color: var(--ink); font-weight: 600; }
+.ai-box small { display: block; color: var(--muted); margin-top: 2px; }
+.ai-changes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ai-changes span { padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; }
+.ai-changes del { color: var(--bad); text-decoration: line-through; }
+.ai-changes ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+.dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; align-items: start; }
+.dash-grid .panel > .hbars, .dash-grid .panel > .info-grid, .dash-grid .panel > p { padding: 0 20px 20px; margin: 0; }
+.panel td .ml-meter { min-width: 190px; }
+.dash-grid .panel { margin: 0; }
+@media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+.hbars { display: grid; gap: 8px; padding: 4px 0; }
+.hbar { display: grid; grid-template-columns: 130px 1fr 44px; align-items: center; gap: 10px; font-size: 13px; }
+.hbar-label { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 10px; border-radius: 0 4px 4px 0; background: var(--bg-sunken); overflow: hidden; }
+.hbar-fill { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--brand); }
+.hbar b { text-align: right; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.dash-foot { margin-top: 12px; font-size: 12px; }

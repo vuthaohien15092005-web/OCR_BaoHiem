@@ -1,0 +1,60 @@
+{
+ "normal": {
+  "n": 1409,
+  "flagged": 20,
+  "byCode": {
+   "F3_RIGHT_AFTER_WAITING": 10,
+   "F2_HOSPITAL_SPIKE": 8,
+   "F4_FREQUENT_CLAIMS": 2
+  },
+  "ml": 8,
+  "either": 27
+ },
+ "schemes": {
+  "S3": {
+   "claims": 6,
+   "flagged": 6,
+   "codes": {
+    "F3_RIGHT_AFTER_WAITING": 6
+   },
+   "ml": 0,
+   "either": 6
+  },
+  "S1": {
+   "claims": 5,
+   "flagged": 3,
+   "codes": {
+    "F1_SHARED_ACCOUNT": 3
+   },
+   "ml": 0,
+   "either": 3
+  },
+  "S5": {
+   "claims": 5,
+   "flagged": 0,
+   "codes": {},
+   "ml": 5,
+   "either": 5
+  },
+  "S2": {
+   "claims": 12,
+   "flagged": 7,
+   "codes": {
+    "F2_HOSPITAL_SPIKE": 7
+   },
+   "ml": 0,
+   "either": 7
+  },
+  "S4": {
+   "claims": 4,
+   "flagged": 2,
+   "codes": {
+    "F4_FREQUENT_CLAIMS": 2
+   },
+   "ml": 0,
+   "either": 2
+  }
+ },
+ "ms": 484,
+ "total": 1441
+}

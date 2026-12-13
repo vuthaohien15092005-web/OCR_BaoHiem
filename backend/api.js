@@ -72,6 +72,9 @@ async function handle(req,res,url){
   }
   if(url.pathname==='/api/logout'&&req.method==='POST'){await auth.logout(req,res);return json(res,200,{ok:true});}
   if(url.pathname==='/api/me'&&req.method==='GET')return json(res,200,{user});
+  if(url.pathname==='/api/staff/dashboard'&&req.method==='GET')return json(res,200,await require('./fraud').dashboard(user));
+  const fraudMatch=/^\/api\/staff\/claims\/(CLM-[\w-]{1,45})\/fraud$/.exec(url.pathname);
+  if(fraudMatch&&req.method==='GET')return json(res,200,await require('./fraud').forClaim(user,fraudMatch[1]));
   const staffMatch=/^\/api\/staff\/claims\/(CLM-[\w-]{1,45})(\/supplement)?$/.exec(url.pathname);
   if(staffMatch){
    if(staffMatch[2]&&req.method==='POST')return json(res,200,await staffApi.supplement(user,staffMatch[1],await jsonBody(req)));

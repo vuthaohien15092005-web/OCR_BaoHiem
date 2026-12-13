@@ -2,6 +2,9 @@
 (function(){
  'use strict';
  let user=null,policies=[],records=[],refreshing=false,pending=null;
+ // crypto.randomUUID chỉ có trên HTTPS/localhost; điện thoại vào qua http://<IP-LAN> vẫn cần mã yêu cầu.
+ const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+ if(!crypto.randomUUID)crypto.randomUUID=uuid;
  const requiredDocs=t=>['INVOICE','COST_STATEMENT',t==='INPATIENT'?'DISCHARGE_SUMMARY':'PRESCRIPTION'];
  const dateISO=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>p.find(v=>v.type===k).value).join('-');};
  async function request(url,options={}){
@@ -17,7 +20,7 @@
  const saveDraft=v=>sessionStorage.setItem(draftKey(),JSON.stringify(v)),clearDraft=()=>sessionStorage.removeItem(draftKey());
  async function submit(form,files,existingId){
   const signature=JSON.stringify({form,files:files.map(f=>f.id),existingId});
-  if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
+  if(pending?.signature!==signature)pending={signature,id:uuid()};
   const old=records.find(c=>c.id===existingId);
   const data=await json('/api/claims',{form,fileIds:files.map(f=>f.id),existingId,version:old?.version,requestId:pending.id});
   records=[data.claim,...records.filter(c=>c.id!==data.claim.id)];pending=null;clearDraft();window.dispatchEvent(new CustomEvent('claimdesk-changed'));return data.claim;
@@ -38,6 +41,8 @@
   confirmLines:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/lines',data),
   payTranche:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/tranche',data),
   requestSupplement:async(id,data)=>json('/api/staff/claims/'+encodeURIComponent(id)+'/supplement',data),
+  fraud:async id=>(await request('/api/staff/claims/'+encodeURIComponent(id)+'/fraud')).json(),
+  dashboard:async()=>(await request('/api/staff/dashboard')).json(),
   dateISO,displayDate:v=>v?String(v).split('-').reverse().join('/'):'—'};
  window.ClaimBridge=B;
  B.ready=(async()=>{const data=await(await request('/api/bootstrap')).json();user=data.user;policies=data.policies;records=data.claims;return B;})();

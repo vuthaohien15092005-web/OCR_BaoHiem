@@ -10,6 +10,7 @@ from PIL import Image,ImageOps,UnidentifiedImageError
 import pillow_heif
 import tesserocr
 from tesserocr import PSM,OEM,RIL
+import ai_reader
 from extract_fields import check_total,fold,line_items,normalize,parse,recover_series,table_rows,VERSION
 
 pillow_heif.register_heif_opener()
@@ -134,7 +135,7 @@ def small_text_scale(gray):
  text_scale=math.ceil(28/glyph_height) if glyph_height else 1
  return min(4,max(2,text_scale,math.ceil(2000/edge)))
 
-def retry_cost_table(image,sources,total,page):
+def retry_cost_table(image,sources,total,page,ai_pass=None):
  if not total.get("box"):return []
  bottom=total["box"][1]
  headers=[]
@@ -153,6 +154,12 @@ def retry_cost_table(image,sources,total,page):
  rules=cv2.morphologyEx(ink,cv2.MORPH_OPEN,np.ones((1,max(50,cropped.shape[1]//5)),np.uint8))
  cropped[rules>0]=255
  result=recognize(cropped,page=page,psm=PSM.SINGLE_BLOCK)
+ if ai_pass is not None:
+  extra=ai_reader.restore_diacritics(cropped,result)
+  ai_pass["changedWords"]=ai_pass.get("changedWords",0)+extra.get("changedWords",0)
+  ai_pass["seconds"]=round(ai_pass.get("seconds",0)+extra.get("seconds",0),2)
+  for change in extra.get("changes",[]):
+   if change not in ai_pass.setdefault("changes",[]):ai_pass["changes"].append(change)
  for line in result["lines"]:
   line["box"][1]+=top
   line["box"][3]+=top
@@ -189,6 +196,14 @@ def photo_page(image,page,category):
   binary=cv2.adaptiveThreshold(normalized,255,cv2.ADAPTIVE_THRESH_GAUSSIAN_C,cv2.THRESH_BINARY,41,13)
   third=recognize(binary,page=page,psm=PSM.SPARSE_TEXT);third["variant"]="adaptive-sparse";candidates.append(third)
  best=max(candidates,key=score)
+ # Human-language fields use a dedicated Vietnamese pass on the grayscale
+ # image, preserving fine accent strokes that illumination sharpening can erase.
+ # Numeric/Latin invoice identifiers continue to use the bilingual pass.
+ # This pass receives only pixels: no contract, declaration, or name dictionary.
+ vietnamese=recognize(gray,page=page,lang="vie",psm=PSM.SINGLE_BLOCK)
+ # Local AI (VietOCR) re-reads letter segments and restores diacritics only;
+ # digits and base letters stay exactly as Tesseract read them.
+ ai_pass=ai_reader.restore_diacritics(gray,*candidates,vietnamese)
  if len(best["words"])<5:notes.append("TOO_LITTLE_TEXT")
  if best["confidence"]<75:notes.append("LOW_OCR_CONFIDENCE")
  fields=parse(best["lines"],category,items=())
@@ -198,11 +213,6 @@ def photo_page(image,page,category):
   alternatives={x["value"] for parsed in parsed_candidates for x in parsed if x["code"]==field["code"] and x["value"] is not None}
   if field["value"] is not None and len(alternatives)>1:
    field["alternatives"]=sorted(alternatives);field["status"]="LOW_CONFIDENCE"
- # Human-language fields use a dedicated Vietnamese pass on the grayscale
- # image, preserving fine accent strokes that illumination sharpening can erase.
- # Numeric/Latin invoice identifiers continue to use the bilingual pass.
- # This pass receives only pixels: no contract, declaration, or name dictionary.
- vietnamese=recognize(gray,page=page,lang="vie",psm=PSM.SINGLE_BLOCK)
  viet_fields=parse(vietnamese["lines"],category,False,items=())
  series=next((field for field in fields if field["code"]=="SERIES"),None)
  viet_series=next((field for field in viet_fields if field["code"]=="SERIES"),None)
@@ -236,10 +246,11 @@ def photo_page(image,page,category):
  target=total["value"] if total and total["status"]=="READ" else None
  items=line_items(best["lines"],alternates,total=target)
  if target and (not items or abs(sum(Decimal(item["amount"]) for item in items)-Decimal(target))>1000):
-  retry=retry_cost_table(normalized,[best["lines"],*alternates],total,page)
+  retry=retry_cost_table(normalized,[best["lines"],*alternates],total,page,ai_pass)
   if retry:items=line_items(best["lines"],[*alternates,retry],total=target)
  if total:check_total(total,items)
  return {**best,"fields":fields,"lineItems":items,"warnings":notes,"engine":"TESSERACT","page":page,
+  "aiPass":ai_pass,
   "vietnamesePass":{"text":vietnamese["text"],"lines":vietnamese["lines"],"selectionDifferences":diagnostics},
   "preprocessing":{"exifTranspose":True,"perspectiveCorrected":cropped,"orientationDegrees":rotation,"orientationConfidence":orient_conf,"deskewDegrees":angle,
   "originalSize":original,"processedSize":[gray.shape[1],gray.shape[0]],"coordinateSpace":"processed-image","blurMetric":round(blur,2),"smallTextScale":small_scale}}
@@ -278,7 +289,7 @@ def process(request):
   image=open_image(path);image.thumbnail((2200,2200),Image.Resampling.LANCZOS);buffer=io.BytesIO();image.save(buffer,format="JPEG",quality=88)
   return {"jpeg":base64.b64encode(buffer.getvalue()).decode("ascii")}
  if request.get("op")=="health":
-  return {"engine":ENGINE,"tesseract":tesserocr.tesseract_version(),"languages":["vie","eng"],"modelsReady":all((MODELS/n).exists() for n in ["best/vie.traineddata","best/eng.traineddata","fast/vie.traineddata","fast/eng.traineddata","fast/osd.traineddata"])}
+  return {"engine":ENGINE,"tesseract":tesserocr.tesseract_version(),"languages":["vie","eng"],"ai":ai_reader.status(),"modelsReady":all((MODELS/n).exists() for n in ["best/vie.traineddata","best/eng.traineddata","fast/vie.traineddata","fast/eng.traineddata","fast/osd.traineddata"])}
  category=request["category"];pages=[]
  if path.suffix.lower()==".xml":pages=xml_document(path,category)
  elif path.suffix.lower()==".pdf":
@@ -314,13 +325,26 @@ def process(request):
  text="\n\n".join("=== Trang "+str(p["page"])+" ===\n"+p["text"]+
   ("\n=== Lượt đọc tiếng Việt, cùng ảnh gốc ===\n"+p["vietnamesePass"]["text"] if p.get("vietnamesePass") else "") for p in pages)
  if sum(c.isalnum() for c in text)<15:warning_list.append("TOO_LITTLE_TEXT")
- return {"engine":engine,"engineVersion":ENGINE+"/"+tesserocr.tesseract_version().splitlines()[0],"templateVersion":VERSION,
+ ai=[p["aiPass"] for p in pages if p.get("aiPass")]
+ ai_summary={"engine":next((a["engine"] for a in ai if a.get("engine")),None),"changedWords":sum(a.get("changedWords",0) for a in ai),
+  "seconds":round(sum(a.get("seconds",0) for a in ai),2),"changes":[c for a in ai for c in a.get("changes",[])][:40]} if ai else None
+ return {"engine":engine,"engineVersion":ENGINE+"/"+tesserocr.tesseract_version().splitlines()[0]+("+"+ai_summary["engine"] if ai_summary and ai_summary["engine"] else ""),"templateVersion":VERSION,"ai":ai_summary,
   "confidence":round(sum(confs)/len(confs),2) if confs else None,"text":text,"fields":fields,
   "lineItems":[item for p in pages for item in p["lineItems"]],"warnings":list(dict.fromkeys(warning_list)),
   "pages":[{k:v for k,v in p.items() if k not in ("fields","lineItems","text")} for p in pages],"pageCount":len(pages)}
 
+def serve():
+ """Resident mode: one JSON request per line in, one JSON result per line out."""
+ ai_reader.predictor()  # load the model once, before the first document arrives
+ for raw in sys.stdin:
+  if not raw.strip():continue
+  try:result=process(json.loads(raw))
+  except Exception as exc:result={"error":str(exc),"errorType":type(exc).__name__}
+  sys.stdout.write(json.dumps(result,ensure_ascii=False,allow_nan=False)+"\n");sys.stdout.flush()
+
 if __name__=="__main__":
  sys.stdin.reconfigure(encoding="utf-8");sys.stdout.reconfigure(encoding="utf-8")
+ if "--serve" in sys.argv:serve();sys.exit(0)
  try:
   request=json.load(sys.stdin)
   if request.get("op")=="health":request.setdefault("path",".")

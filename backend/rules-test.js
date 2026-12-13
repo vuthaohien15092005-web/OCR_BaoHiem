@@ -89,4 +89,9 @@ check(outcome(result(x=>{x.docs[0].RawText=x.docs[2].RawText='ĐƠN THUỐC';x.d
 const {validateDocuments}=require('./document-validation');
 const repeated=fixture();repeated.docs[0].RawText=repeated.docs[2].RawText='ĐƠN THUỐC';repeated.docs[0].ContentHash=repeated.docs[2].ContentHash='SAME';
 check(!validateDocuments(repeated.docs,'OUTPATIENT',require('./rule-logic').value).wrong.some(d=>d.type==='PRESCRIPTION'),'Correct prescription is not blamed for being reused in another slot');
+// CK: hợp đồng tạm ngưng/ngoài thời hạn → từ chối ngay cả khi ảnh chứng từ mờ (không bắt khách chụp lại vô ích)
+const blurred=x=>{x.docs.forEach(d=>{d.StatusCode='FAILED';d.fields=[];});};
+check(result(x=>{x.policy.StatusAtEvent='SUSPENDED';blurred(x);}).route==='AUTO_REJECTED','Suspended policy with unreadable images still routes to rejection');
+check(result(x=>{x.policy.CoverageEnd='2026-10-14';blurred(x);}).route==='AUTO_REJECTED','Event outside coverage with unreadable images routes to rejection');
+check(result(x=>blurred(x)).route==='PENDING_INFO','Active policy with unreadable images still asks for new photos');
 console.log('PASS: '+count+' business rule checks.');

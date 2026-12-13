@@ -38,13 +38,13 @@
  function bindPreview(){if($('#exit-preview'))$('#exit-preview').onclick=()=>{preview=false;selected=null;location.hash='#queue';renderQueue();window.scrollTo(0,0);};}
  function heading(title,description,eyebrow='KHÔNG GIAN THẨM ĐỊNH',buttons=''){return `<div class="page-title"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="subtitle">${description}</p></div><div class="actions">${buttons}</div></div>`;}
  function syncHeader(){
-  const hideListMetadata=['queue','history'].includes(screen);
+  const hideListMetadata=['queue','history','dashboard'].includes(screen);
   $('.sql-status').style.display=hideListMetadata?'none':'';
   $('#today').style.display=hideListMetadata?'none':'';
   $('#nav-count').textContent=records().filter(pending).length;
   $('#today').textContent=time(new Date().toISOString(),true);
   $$('[data-screen]').forEach(a=>{const on=a.dataset.screen===(screen==='detail'?'queue':screen);a.classList.toggle('active',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-  $('#breadcrumb').textContent=({queue:'Hàng đợi hồ sơ',detail:'Chi tiết hồ sơ',history:'Lịch sử xử lý',guide:'Hướng dẫn nghiệp vụ'})[screen];
+  $('#breadcrumb').textContent=({queue:'Hàng đợi hồ sơ',detail:'Chi tiết hồ sơ',history:'Lịch sử xử lý',guide:'Hướng dẫn nghiệp vụ',dashboard:'Bảng điều hành'})[screen];
  }
  function stats(){
   const cs=records().filter(pending);
@@ -106,7 +106,7 @@
   screen='detail';selected=c;const token=++loadToken;
   if(!keep){detailTab='overview';docType='INVOICE';docIndex=0;zoom=100;rotation=0;revoke();detail=null;}
   $('#main').innerHTML='<div class="loading" role="status">Đang mở hồ sơ và chứng từ từ SQL Server…</div>'+skeleton;syncHeader();
-  try{const data=preview?sampleDetail(c):await B.staffDetail(c.id);if(token!==loadToken||screen!=='detail'||selected?.id!==id)return;detail=data;renderDetail();if(!keep)enterView();}
+  try{const [data,fraud]=preview?[sampleDetail(c),null]:await Promise.all([B.staffDetail(c.id),B.fraud(c.id).catch(()=>null)]);data.fraud=fraud;if(token!==loadToken||screen!=='detail'||selected?.id!==id)return;detail=data;renderDetail();if(!keep)enterView();}
   catch(e){if(token!==loadToken)return;$('#main').innerHTML=`<a href="#queue" class="top-link">← Về hàng đợi</a><section class="panel empty"><h3>Không mở được hồ sơ</h3><p>${esc(e.message)}</p><button class="btn" id="retry-detail">Thử lại</button></section>`;$('#retry-detail').onclick=()=>openDetail(id);}
  }
  function renderDetail(){
@@ -135,6 +135,25 @@
    (skipped.length?'<details class="rules-fold rules-skipped"><summary>Không áp dụng '+skipped.length+' rules — <span class="rules-show">Xem chi tiết</span><span class="rules-hide">Thu gọn</span></summary>'+items(skipped)+'</details>':'')+
    '</section><hr class="thin-line">';
  }
+
+ const fraudNames={F1_SHARED_ACCOUNT:'Tài khoản nhận tiền dùng chung',F2_HOSPITAL_SPIKE:'Cơ sở y tế tăng hồ sơ đột biến',F3_RIGHT_AFTER_WAITING:'Điều trị ngay sau thời gian chờ',F4_FREQUENT_CLAIMS:'Nộp hồ sơ dày đặc'};
+ function scoreMeter(score,threshold=.65){
+  if(score==null)return '';
+  const pct=Math.round(score*100),mark=Math.round(threshold*100);
+  return `<div class="ml-meter" role="img" aria-label="Điểm bất thường ${score.toFixed(2)} trên thang 0–1, ngưỡng ${threshold}"><div class="ml-track"><span class="ml-fill ${score>=threshold?'hot':''}" style="width:${pct}%"></span><i style="left:${mark}%" title="Ngưỡng ${threshold}"></i></div><small>${score.toFixed(2)} · ngưỡng ${threshold}</small></div>`;
+ }
+ function renderFraud(){
+  const f=detail.fraud;
+  if(preview)return '';
+  if(!f)return '<div class="section-label">CẢNH BÁO TRỤC LỢI</div><p class="muted">Chưa tải được cảnh báo trục lợi.</p><hr class="thin-line">';
+  const a=f.anomaly,signals=f.signals||[];
+  const items=signals.map(s=>`<div class="check-item"><span class="check-mark unknown">!</span><div><strong>${esc(fraudNames[s.code]||s.code)} · Luật ${esc(s.code.slice(0,2))}</strong><p>${esc(s.reason)}</p></div></div>`).join('');
+  const ml=a&&a.score!=null?`<div class="check-item"><span class="check-mark ${a.anomalous?'unknown':''}">${a.anomalous?'!':'✓'}</span><div><strong>Học máy (Isolation Forest) · ${a.anomalous?'Bất thường so với danh mục':'Trong vùng bình thường'}</strong>${scoreMeter(a.score,f.model?.threshold)}${a.topFactors?.length?'<p>Yếu tố lệch nhiều nhất: '+a.topFactors.map(t=>esc(t.text||t.label)).join('; ')+'.</p>':''}</div></div>`:
+   `<div class="check-item"><span class="check-mark">—</span><div><strong>Học máy (Isolation Forest)</strong><p>${esc(a?.note||'Chưa đủ dữ liệu để chấm điểm.')}</p></div></div>`;
+  const ok=!signals.length&&!(a&&a.anomalous);
+  return `<section class="fraud-block ${ok?'':'warn'}" aria-label="Cảnh báo trục lợi"><div class="section-label">CẢNH BÁO TRỤC LỢI · LUẬT F1–F4 + HỌC MÁY</div>`+
+   (ok?`<p class="fraud-ok">Không có dấu hiệu bất thường khi so với ${f.portfolioSize} hồ sơ trong hệ thống.</p>`:`<p class="fraud-note">Cảnh báo chỉ để ưu tiên thẩm định, không tự kết luận gian lận.</p>`)+items+ml+'</section><hr class="thin-line">';
+ }
  function renderDetailBody(){
   const c=selected,f=c.portalForm,p=detail.policy||{},area=$('#detail-body');
   if(detailTab==='ocr'){renderOcrResult(area);return;}
@@ -149,7 +168,7 @@
   }
   const evaluationInfo=detail.evaluation?parseJson(detail.evaluation.InputSnapshotJson):{};
   const automatic=evaluationInfo.mode==='AUTOMATED_RULES';
-  area.innerHTML=renderOverviewRules()+'<div class="section-label">THÔNG TIN NGƯỜI ĐƯỢC BẢO HIỂM</div>'+
+  area.innerHTML=renderOverviewRules()+renderFraud()+'<div class="section-label">THÔNG TIN NGƯỜI ĐƯỢC BẢO HIỂM</div>'+
    info([['Họ và tên',c.name],['Ngày sinh',date(p.DateOfBirth)],['Mã thành viên',f.member],['Mã định danh',f.identity],['Số hợp đồng',c.policy],['Hiệu lực hợp đồng',date(p.EffectiveDate)+' – '+date(p.ExpiryDate)],['Trạng thái tại sự kiện',({ACTIVE:'Có hiệu lực',SUSPENDED:'Tạm ngưng',EXPIRED:'Hết hiệu lực',CANCELLED:'Đã hủy'})[p.StatusAtEvent]||'Chưa xác định']])+
    '<hr class="thin-line"><div class="section-label">SỰ KIỆN Y TẾ</div>'+info([['Loại điều trị',f.treatment==='INPATIENT'?'Nội trú':'Ngoại trú'],['Ngày khám / nhập viện',date(f.visitDate||f.admissionDate)],...(f.treatment==='INPATIENT'?[['Ngày xuất viện',date(f.dischargeDate)]]:[]),['Cơ sở y tế',f.hospital,true],['Tỉnh / Thành phố',f.province],['Chẩn đoán khai báo',f.diagnosis,true]])+
    '<hr class="thin-line"><div class="section-label">BỘ CHỨNG TỪ</div><ul class="checklist">'+B.requiredDocs(f.treatment).map(t=>{const n=c.portalFiles.filter(x=>x.category===t).length;return `<li class="check-item"><span class="check-mark ${n?'':'unknown'}">${n?'✓':'!'}</span><div><strong>${types[t]}</strong><p>${n?n+' tệp đã tải lên · '+(automatic?'Xem kết quả Rule 4.3':'Chưa đối chiếu quy tắc'):'Chưa có tệp đính kèm'}</p></div></li>`;}).join('')+'</ul>'+
@@ -317,6 +336,13 @@
   return (label[job.StatusCode]||job.StatusCode)+' · '+job.ProcessedFiles+'/'+job.FileCount+' tệp';
  }
  const ocrFieldNames={PATIENT_NAME:'Họ tên bệnh nhân',IDENTITY_NUMBER:'Mã định danh',MEDICAL_DATE:'Ngày khám',INVOICE_DATE:'Ngày hóa đơn',PRESCRIPTION_DATE:'Ngày kê đơn',ADMISSION_DATE:'Ngày nhập viện',DISCHARGE_DATE:'Ngày xuất viện',ICD10_CODE:'Mã ICD-10',DIAGNOSIS_TEXT:'Chẩn đoán',INVOICE_NUMBER:'Số hóa đơn',TEMPLATE_NUMBER:'Mẫu số',SERIES:'Ký hiệu',SELLER_NAME:'Cơ sở y tế / bên bán',SELLER_TAX_CODE:'Mã số thuế',LOOKUP_CODE:'Mã tra cứu',TOTAL_AMOUNT:'Tổng tiền',POLICY_NUMBER:'Số hợp đồng',MEMBER_NUMBER:'Mã thành viên'};
+
+ function aiBox(run){
+  const ai=parseJson(run.Ai);
+  if(!ai||!ai.engine)return '';
+  const changes=(ai.changes||[]).slice(0,12);
+  return `<div class="ai-box"><strong>AI ${esc(ai.engine)} · đã khôi phục dấu tiếng Việt cho ${ai.changedWords||0} từ</strong><small>Chạy cục bộ ${esc(ai.seconds)} giây · chỉ sửa dấu, không đổi chữ số hay ký tự gốc</small>${changes.length?'<div class="ai-changes">'+changes.map(c=>'<span><del>'+esc(c.from)+'</del> → <ins>'+esc(c.to)+'</ins></span>').join('')+'</div>':''}</div>`;
+ }
  function renderOcrResult(area){
   const allRuns=detail.extractionRuns||[],job=detail.ocrJob,group=selected.portalFiles.filter(f=>f.category===docType),meta=group[Math.min(docIndex,group.length-1)];
   const runs=meta?allRuns.filter(r=>r.DocumentFileId===meta.documentFileId||(!meta.documentFileId&&r.OriginalFileName===meta.name&&r.DocumentTypeCode===meta.category)):allRuns;
@@ -328,6 +354,7 @@
     const warnings=(parseJson(run.Warnings)||[]).filter(w=>!['LOW_OCR_CONFIDENCE','FIELDS_REQUIRE_REVIEW','POSSIBLE_BLUR','LOW_RESOLUTION'].includes(w)),warningNames={POSSIBLE_BLUR:'Ảnh có thể bị mờ',LOW_RESOLUTION:'Độ phân giải thấp',LOW_OCR_CONFIDENCE:'OCR chưa chắc chắn',TOO_LITTLE_TEXT:'Không đọc được đủ chữ',FIELDS_REQUIRE_REVIEW:'Có trường cần rà soát'};
     return '<section class="ocr-file"><h3>'+esc(run.OriginalFileName)+'</h3><p class="subtitle">'+esc(run.EngineType)+' · '+(run.StatusCode==='SUCCEEDED'?'Đã đọc':run.StatusCode==='FAILED'?'Đọc thất bại':'Đang đọc')+(run.PageCount?' · '+esc(run.PageCount)+' trang':'')+(run.ConfidenceScore!=null?' · Điểm engine: '+Number(run.ConfidenceScore).toFixed(1)+'/100':'')+'</p>'+
      (run.ErrorMessage?'<p class="ocr-needs-review">'+esc(run.ErrorMessage)+'</p>':'')+
+     aiBox(run)+
      (Array.isArray(warnings)&&warnings.length?'<div class="ocr-warnings">'+warnings.map(w=>'<span class="pill amber">'+esc(warningNames[w]||w)+'</span>').join(' ')+'</div>':'')+
      (values.length?'<table class="comparison ocr-fields"><thead><tr><th>TRƯỜNG TRÍCH XUẤT</th><th>GIÁ TRỊ ĐỌC ĐƯỢC</th><th>TRÍCH XUẤT</th></tr></thead><tbody>'+values.map(v=>'<tr><td>'+esc(ocrFieldNames[v.FieldCode]||v.FieldCode)+(v.PageNumber?'<small>Trang '+v.PageNumber+'</small>':'')+'</td><td class="'+(['MISSING','INVALID'].includes(v.ValueStatus)?'ocr-needs-review':'')+'">'+esc(v.NormalizedValue??'Chưa đọc được')+'</td><td><small>'+({READ:'Đã đọc',LOW_CONFIDENCE:'Đã đọc',MISSING:'Thiếu dữ liệu',INVALID:'Chưa hợp lệ'})[v.ValueStatus]+(v.ConfidenceScore!=null?'<br>'+Number(v.ConfidenceScore).toFixed(1)+'/100':'')+'</small></td></tr>').join('')+'</tbody></table>':'')+
      (run.RawText?'<details class="ocr-raw"><summary>Văn bản gốc từ '+esc(run.EngineType)+'</summary><pre>'+esc(run.RawText)+'</pre>'+(run.TextLength>30000?'<p>Đang hiển thị 30.000 ký tự đầu; bản đầy đủ được lưu trong SQL.</p>':'')+'</details>':'')+'</section>';
@@ -427,11 +454,43 @@
  ['Chỉ tiếp nhận hồ sơ đã được duyệt điều kiện.','Đối chiếu bảng kê, phân loại và xác nhận từng dòng chi phí.','Đối soát thông tin thụ hưởng trước thanh toán mô phỏng.']
  ][i].map(s=>'<li>'+s+'</li>').join('')}</ul></section>`).join('')+'</div>'+`<div class="notice">${icon('info')}<span><b>Ưu tiên khi có nhiều lỗi:</b> thiếu/lỗi chứng từ → Tab 2; vi phạm điều kiện hoặc trùng hóa đơn → Tab 1; cảnh báo cần thẩm định → Tab 3. Tab 4 chỉ dành cho hồ sơ đã duyệt điều kiện. Thứ tự này được áp dụng khi có kết quả quy tắc, không suy đoán từ lời khai.</span></div>`;syncHeader();
  }
+
+ const statusNames={SUBMITTED:'Mới gửi',PROCESSING:'Đang đọc OCR',AUTO_REJECTED:'Từ chối tự động',PENDING_INFO:'Cần bổ sung',MANUAL_REVIEW:'Chờ thẩm định',PAYMENT_SETTLEMENT:'Chờ chi trả',REJECTED:'Đã từ chối',PAID:'Đã chi trả'};
+ function bars(rows,label,value,fmt=v=>v){
+  const max=Math.max(1,...rows.map(value));
+  return '<div class="hbars">'+rows.map(r=>`<div class="hbar" title="${esc(label(r))}: ${esc(fmt(value(r)))}"><span class="hbar-label">${esc(label(r))}</span><span class="hbar-track"><span class="hbar-fill" style="width:${Math.max(2,value(r)/max*100)}%"></span></span><b>${esc(fmt(value(r)))}</b></div>`).join('')+'</div>';
+ }
+ async function renderDashboard(){
+  screen='dashboard';selected=null;revoke();const token=++loadToken;
+  $('#main').innerHTML=heading('Bảng điều hành','Hiệu quả tự động hóa, chất lượng OCR và danh sách hồ sơ cần chú ý trục lợi.','QUẢN LÝ VẬN HÀNH',`<button class="btn" id="dash-refresh">${icon('refresh')}Làm mới</button>`)+'<div class="loading" role="status">Đang tổng hợp số liệu từ SQL Server…</div>';syncHeader();
+  $('#dash-refresh').onclick=renderDashboard;
+  if(preview){$('#main .loading').textContent='Bảng điều hành chỉ dùng dữ liệu SQL thật.';return;}
+  let d;try{d=await B.dashboard();}catch(e){if(token===loadToken)$('#main .loading').textContent=e.message;return;}
+  if(token!==loadToken||screen!=='dashboard')return;
+  const t=d.totals,auto=d.autoRoutes.reduce((s,r)=>s+r.claims,0),f=d.fraud;
+  const tile=(label,value,note,color='')=>`<div class="stat ${color}"><div class="stat-head"><span>${label}</span></div><strong>${value}</strong><small>${note}</small></div>`;
+  const html=heading('Bảng điều hành','Hiệu quả tự động hóa, chất lượng OCR và danh sách hồ sơ cần chú ý trục lợi.','QUẢN LÝ VẬN HÀNH',`<button class="btn" id="dash-refresh">${icon('refresh')}Làm mới</button>`)+
+   '<section class="stats" aria-label="Chỉ số chính">'+
+   tile('Hồ sơ đã nhận',t.claims,'Tổng yêu cầu '+amount(t.claimedAmount),'green')+
+   tile('Tự động phân luồng',auto,(t.claims?Math.round(auto/t.claims*100):0)+'% hồ sơ có kết quả rule engine','blue')+
+   tile('Tỷ lệ phải bổ sung',d.supplementRate+'%','Hồ sơ từng nhận yêu cầu bổ sung','amber')+
+   tile('Đã chi trả',t.paidClaims,amount(t.paidAmount)+' (mô phỏng)','')+
+   '</section><div class="dash-grid">'+
+   `<section class="panel"><div class="panel-head"><div><h2>Hồ sơ theo trạng thái</h2><p>Trạng thái hiện tại của mọi hồ sơ đã gửi.</p></div></div>${d.byStatus.length?bars(d.byStatus,r=>statusNames[r.status]||r.status,r=>r.claims):'<p class="muted">Chưa có hồ sơ.</p>'}</section>`+
+   `<section class="panel"><div class="panel-head"><div><h2>Phân luồng tự động</h2><p>Kết quả rule engine lần chạy gần nhất của mỗi hồ sơ.</p></div></div>${d.autoRoutes.length?bars(d.autoRoutes,r=>statusNames[r.route]||r.route,r=>r.claims):'<p class="muted">Chưa chạy đối chiếu quy tắc.</p>'}</section>`+
+   `<section class="panel"><div class="panel-head"><div><h2>OCR + AI cục bộ</h2><p>Tesseract đọc chứng từ, VietOCR khôi phục dấu tiếng Việt.</p></div></div>${info([['Lượt đọc thành công',String(d.ocr.runs)],['Thời gian trung bình / tệp',d.ocr.avgSeconds==null?'—':d.ocr.avgSeconds+' giây'],['Điểm engine trung bình',d.ocr.avgConfidence==null?'—':d.ocr.avgConfidence+'/100'],['Tệp được AI sửa dấu',d.ocr.aiDocs+' tệp · '+d.ocr.aiWords+' từ']])}</section>`+
+   `<section class="panel"><div class="panel-head"><div><h2>Hồ sơ nhận 30 ngày gần nhất</h2><p>Theo ngày gửi (giờ Việt Nam).</p></div></div>${d.daily.length?bars(d.daily,r=>date(r.day),r=>r.claims):'<p class="muted">Chưa có hồ sơ trong 30 ngày.</p>'}</section>`+
+   '</div>'+
+   `<section class="panel"><div class="panel-head"><div><h2>Hồ sơ cần chú ý trục lợi</h2><p>Luật F1–F4 bắt ${f.rulesCount} hồ sơ · Học máy Isolation Forest bắt ${f.mlCount} hồ sơ ${f.mlReady?'':'(cần ≥ 30 hồ sơ để huấn luyện)'} · trên ${f.portfolioSize} hồ sơ.</p></div><span class="pill ${f.flagged.length?'amber':'gray'}">${f.flagged.length} hồ sơ</span></div>`+
+   (f.flagged.length?'<div class="table-scroll"><table><thead><tr><th>HỒ SƠ</th><th>NGƯỜI ĐƯỢC BẢO HIỂM</th><th>DẤU HIỆU</th><th>ĐIỂM HỌC MÁY</th><th></th></tr></thead><tbody>'+f.flagged.map(r=>`<tr><td><strong>${esc(r.claimNumber)}</strong><small>${esc(statusNames[r.status]||r.status)} · ${date(r.visitDate)}</small></td><td>${esc(r.name)}<small>${esc(r.hospital)} · ${amount(r.amount)}</small></td><td>${r.codes.map(c=>'<span class="pill amber" title="'+esc(fraudNames[c]||c)+'">'+esc(c.slice(0,2))+'</span>').join(' ')}${r.anomalous?' <span class="pill red">ML</span>':''}<small>${esc(r.reasons[0]||(r.topFactors[0]?r.topFactors[0].text||r.topFactors[0].label:''))}</small></td><td>${scoreMeter(r.score)}</td><td>${records().some(c=>c.id===r.claimNumber)?`<a class="row-action" href="#claim/${encodeURIComponent(r.claimNumber)}">Mở${icon('arrow')}</a>`:''}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty"><h3>Chưa có hồ sơ bất thường</h3><p>Các cảnh báo xuất hiện khi danh mục có dấu hiệu trùng tài khoản, tăng đột biến, điều trị ngay sau thời gian chờ, nộp dày đặc hoặc bị mô hình đánh giá bất thường.</p></div>')+'</section>'+
+   `<p class="muted dash-foot">Cập nhật ${time(d.generatedAt)} · Chỉ đọc dữ liệu, không thay đổi trạng thái hồ sơ.</p>`;
+  $('#main').innerHTML=html;$('#dash-refresh').onclick=renderDashboard;syncHeader();
+ }
  function navigate(){
   if(posting)return;window.scrollTo(0,0);const hash=location.hash||'#queue';
   const match=/^#claim\/(.+)$/.exec(hash);
   if(match){openDetail(decodeURIComponent(match[1]));return;}loadToken++;viewerToken++;
-  if(hash==='#history')renderHistory();else if(hash==='#guide')renderGuide();else renderQueue();
+  if(hash==='#history')renderHistory();else if(hash==='#guide')renderGuide();else if(hash==='#dashboard')renderDashboard();else renderQueue();
   enterView();
  }
  window.addEventListener('hashchange',navigate);

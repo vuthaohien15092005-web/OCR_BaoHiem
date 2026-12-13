@@ -1,0 +1,9 @@
+# Lượt AI cục bộ (tùy chọn). Cài bằng: python ocr/setup_ai.py
+# torch/torchvision bản CPU lấy từ https://download.pytorch.org/whl/cpu
+torch>=2.4
+torchvision>=0.19
+vietocr==0.3.13  # cài --no-deps: các phụ thuộc cố định của vietocr chỉ dùng khi huấn luyện
+einops
+gdown
+prefetch_generator
+pyyaml

@@ -1,0 +1,92 @@
+# OCR_BaoHiem – bản cuối kỳ (nhánh `CK-AI-Demo`)
+
+Nhánh này được tách từ `Leo` và giữ nguyên toàn bộ chức năng của `Leo` (tính quyền lợi theo dòng, chi trả 2 đợt).
+Bốn phần làm thêm cho buổi demo cuối kỳ:
+
+| # | Phần làm thêm | Công nghệ | Kết quả đo |
+|---|---|---|---|
+| 1 | Lượt AI khôi phục dấu tiếng Việt sau OCR | VietOCR (CNN VGG + seq2seq, PyTorch) chạy **cục bộ**, không gọi API ngoài | Trường chữ tiếng Việt đúng tuyệt đối: 82,1% → **100%** (39 trường, 9 ảnh); 0 thay đổi ở số tiền, ngày, mã |
+| 2 | Cảnh báo trục lợi trong màn thẩm định | Luật F1–F4 + học máy không giám sát **Isolation Forest** (tự viết, không thư viện) | Danh mục mô phỏng 1.441 hồ sơ: bắt 23/32 hồ sơ gài sẵn, cảnh báo nhầm 1,9% |
+| 3 | Bảng điều hành cho quản lý | Truy vấn tổng hợp SQL Server, biểu đồ HTML/CSS | Hồ sơ theo trạng thái, phân luồng tự động, tỷ lệ bổ sung, hiệu quả OCR + AI, danh sách cần chú ý |
+| 4 | Chụp chứng từ bằng điện thoại, kiểm tra ảnh mờ ngay trên máy | Camera `capture`, độ nét Laplacian trên canvas, chạy qua mạng LAN | Ảnh quá mờ bị chặn trước khi gửi, ảnh hơi mờ/tối được nhắc chụp lại |
+
+Ngoài ra sửa lỗi phân luồng **S05**: hợp đồng tạm ngưng nhưng ảnh mờ trước đây bị chuyển "Cần bổ sung" (bắt khách chụp lại vô ích), nay chuyển "Từ chối tự động" (nhân viên vẫn xác nhận). Đánh giá đầu–cuối 40 tình huống: 39/40 → **40/40**.
+
+## 1. Cài đặt thêm (một lần, trên máy Windows đã chạy được bản Leo)
+
+```bat
+git fetch origin
+git checkout CK-AI-Demo
+npm run setup:ai
+```
+
+`setup:ai` cài PyTorch bản CPU + VietOCR vào `.venv` và tải trọng số `vgg_seq2seq.pth` (~90 MB, kiểm tra SHA-256) vào `ocr/models/vietocr/`. Sau đó OCR chạy hoàn toàn offline.
+Không cài cũng được: hệ thống tự bỏ qua lượt AI và chạy như bản Leo. Tắt chủ động bằng `set OCR_AI=0`.
+
+Khởi động như cũ (`dev.bat`). Khi máy chủ khởi động, tiến trình OCR thường trú nạp sẵn mô hình AI, nên chỉ lần nạp đầu tốn ~5 giây; các tệp sau ~3–4 giây/tệp trên máy 2 nhân.
+
+Chạy cho điện thoại cùng Wi-Fi: `dev-lan.bat` (in ra địa chỉ `http://<IP-máy>:4173/login/`). Nếu điện thoại không vào được, cho phép Node.js qua Windows Firewall (Private network).
+
+## 2. Kịch bản demo đề xuất (~8 phút, chỉ trình bày phần mới)
+
+1. **Chụp chứng từ trực tiếp** (điện thoại, tài khoản khách hàng): mục Hóa đơn → *Chụp ảnh bằng điện thoại*. Cố tình chụp rung tay → hệ thống chặn ngay, hiện độ nét và hướng dẫn chụp lại. Chụp lại rõ → lưu, gửi hồ sơ.
+2. **OCR + AI** (máy tính, tài khoản nhân viên): mở hồ sơ vừa gửi → tab *Kết quả OCR*. Khung "AI VietOCR" liệt kê các từ được khôi phục dấu (ví dụ `hong → họng`, `MO PHONG → MÔ PHỎNG`, `nghiém → nghiệm`). Nhấn mạnh: AI chỉ được *thêm* dấu, không được đổi chữ số hay ký tự gốc.
+3. **Cảnh báo trục lợi**: tab *Tổng quan* → khối "Cảnh báo trục lợi". Mở hồ sơ khai số tiền lớn bất thường: luật F1–F4 không bắt được, Isolation Forest chấm 0,7x > ngưỡng 0,65 và giải thích "Số tiền gấp ~24 lần trung vị của cùng cơ sở y tế".
+4. **Bảng điều hành**: menu *Bảng điều hành* → các chỉ số tự động hóa, OCR + AI, danh sách hồ sơ cần chú ý (gắn nhãn F1–F4 / ML), bấm *Mở* để vào hồ sơ.
+5. **Chi trả 2 đợt** (đã có ở Leo) nếu còn thời gian.
+
+Dữ liệu cho bước 3–4: mô hình cần tối thiểu 30 hồ sơ đã gửi. Có thể nộp nhanh nhiều hồ sơ demo bằng các tài khoản khách hàng mẫu; trước buổi demo nên chạy thử để danh sách có sẵn.
+
+## 3. Cách hoạt động
+
+### 3.1 Lượt AI VietOCR (`ocr/ai_reader.py`)
+1. Tesseract vẫn tìm dòng và đọc trước (như Leo).
+2. Mỗi dòng được tách thành các đoạn chữ theo khoảng trống (ô bảng), bỏ số thứ tự và viền `|`.
+3. VietOCR đọc lại từng đoạn từ chính điểm ảnh đó (theo lô 16 đoạn, giới hạn 6 giây/trang).
+4. Ghép an toàn: sau khi bỏ dấu và hoa/thường, hai cách đọc phải **trùng từng ký tự**; mỗi ký tự chỉ nhận bản của AI khi AI *thêm* thông tin dấu (`o→ọ`, `Ơ→Ở`, `é→ệ`), không nhận khi AI bỏ dấu (`Ẫ→Â`) hay đổi dấu ngang hàng (`ẩ→ầ`).
+5. Kết quả lưu trong `RawResultJson.ai` (số từ đã sửa, danh sách thay đổi, thời gian), hiển thị ở màn nhân viên và bảng điều hành. `EngineVersion` ghi thêm `+VietOCR/vgg_seq2seq`.
+
+### 3.2 Cảnh báo trục lợi (`backend/fraud-signals.js`, `backend/anomaly.js`, `backend/fraud.js`)
+- **Luật**: F1 một tài khoản nhận tiền cho ≥ 3 người/365 ngày; F2 cơ sở y tế có hồ sơ 30 ngày ≥ max(6, 3× bình quân 90 ngày trước); F3 điều trị trong 0–7 ngày sau khi hết thời gian chờ; F4 ≥ 3 hồ sơ/30 ngày của cùng người.
+- **Học máy**: Isolation Forest 150 cây, mẫu 256, seed cố định (cùng dữ liệu → cùng điểm). 5 đặc trưng: số tiền (log), số người dùng chung tài khoản, mức tăng hồ sơ của cơ sở y tế, số tiền so với trung vị cùng cơ sở, số hồ sơ/30 ngày. Chỉ dùng hồ sơ trước ngày sự kiện để tính đặc trưng. Ngưỡng 0,65.
+- Chỉ đọc, không đổi trạng thái hồ sơ; cảnh báo dùng để ưu tiên thẩm định, không kết luận gian lận.
+- API: `GET /api/staff/claims/:CLM/fraud`, `GET /api/staff/dashboard` (chỉ nhân viên).
+
+### 3.3 Kiểm tra ảnh trên điện thoại (`customer/customer.js`)
+Độ nét = phương sai Laplacian 4 lân cận trên ảnh xám thu về cạnh dài 1000 px. Ngưỡng hiệu chỉnh bằng cách làm mờ dần bảng kê mẫu và chạy OCR: < 25 không còn đọc được trường quan trọng → chặn; 25–120 bắt đầu mất trường → nhắc; độ sáng trung bình < 60 → nhắc chụp nơi đủ sáng.
+Qua `http://<IP-LAN>` trình duyệt không có `crypto.subtle`/`crypto.randomUUID`; mã đã có phương án thay thế (máy chủ vẫn kiểm tra trùng hóa đơn).
+
+## 4. Kết quả đo (tái lập được)
+
+| Phép đo | Lệnh | Leo | CK-AI-Demo |
+|---|---|---|---|
+| Trường chữ tiếng Việt đúng tuyệt đối (họ tên, chẩn đoán, cơ sở y tế, tên dòng chi phí) | `tools/eval/text_acc.py` | 32/39 = 82,1% | **39/39 = 100%** |
+| Thay đổi ở số tiền/ngày/mã do AI | so sánh 12 kết quả OCR | – | **0** |
+| Phân luồng đầu–cuối, 40 tình huống × 4 điều kiện ảnh | `tools/eval/route_eval.js` | 39/40 | **40/40** |
+| Thời gian OCR/tệp (máy 2 nhân, tiến trình thường trú) | `backend/ocr.js` | ~1,3 s | ~3–4 s (lần đầu +5 s nạp mô hình) |
+| Danh mục mô phỏng 1.441 hồ sơ: hồ sơ gài sẵn bị phát hiện | `npm run sim:fraud` | luật: 18/32 | luật + ML: **23/32** (ML bắt 5/5 ca khai khống mà luật bỏ sót) |
+| Hồ sơ bình thường bị cảnh báo nhầm | như trên | 20/1.409 = 1,4% | 27/1.409 = 1,9% |
+
+Lưu ý trung thực: dữ liệu là chứng từ và danh mục **mô phỏng**; kiểu S5 (khai khống số tiền) được gài để kiểm tra phần học máy. Kết quả cho thấy hai lớp bổ sung nhau, chưa phải độ chính xác trên dữ liệu thật.
+
+## 5. Kiểm thử
+
+```bat
+npm run test:ck          :: 74 luật nghiệp vụ, 22+5 quyền lợi, 11 tín hiệu, 6 mô hình, 10 dịch vụ trục lợi
+npm run test:ai          :: 14 ca an toàn của lượt AI (không cần mô hình)
+npm run test:ocr:parser  :: 34 ca trích xuất (như Leo)
+npm run test:ocr:images  :: 11 ca ảnh điện thoại (như Leo, nay có lượt AI)
+```
+
+Đánh giá OCR đầu–cuối (cần ảnh trong `test-data/chung-tu-ngoai-tru`):
+
+```bat
+.venv\Scripts\python.exe tools\eval\ocr_batch.py . %CD%\tools\eval\out
+node tools\eval\route_eval.js . tools\eval\out
+```
+
+## 6. Tệp mới / thay đổi
+
+- Mới: `ocr/ai_reader.py`, `ocr/setup_ai.py`, `ocr/test_ai_reader.py`, `ocr/requirements-ai.txt`, `backend/fraud.js`, `backend/fraud-signals.js`, `backend/anomaly.js`, `backend/*-test.js` (3 tệp), `tools/fraud-simulate.js`, `tools/eval/*`, `dev-lan.bat`, `README-CK.md`.
+- Sửa: `ocr/worker.py` (gọi lượt AI, chế độ thường trú `--serve`), `backend/ocr.js` (tiến trình thường trú, trạng thái AI), `backend/rule-logic.js` (S05), `backend/staff.js`, `backend/api.js`, `staff/staff.js`, `staff/staff.css`, `index.html` (menu Bảng điều hành), `customer/customer.js`, `api-store.js`, `package.json`, `backend/rules-test.js`.
+- Không đổi cấu trúc CSDL: không cần chạy lại script SQL.

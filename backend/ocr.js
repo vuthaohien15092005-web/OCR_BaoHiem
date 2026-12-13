@@ -6,7 +6,7 @@ const {fail}=require('./claims');
 const root=path.join(__dirname,'..'),uploads=path.join(root,'data/uploads');
 const python=process.env.OCR_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
 const lease=crypto.randomUUID();
-let busy=false,stopped=true,available=false,healthError='',timer,scanTimer;
+let busy=false,stopped=true,available=false,healthError='',aiInfo=null,timer,scanTimer;
 function runPython(input,timeout=180000){
  return new Promise((resolve,reject)=>{
   const proc=spawn(python,[path.join(root,'ocr/worker.py')],{cwd:root,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8',OMP_THREAD_LIMIT:'2'},stdio:['pipe','pipe','pipe']});
@@ -21,8 +21,36 @@ function runPython(input,timeout=180000){
   proc.stdin.on('error',()=>{});proc.stdin.end(JSON.stringify(input));
  });
 }
+// Resident worker: one long-lived Python process keeps Tesseract + the VietOCR model in memory,
+// so only the first document pays the model load. Falls back to one process per file if it dies.
+let resident=null;
+function residentWorker(){
+ if(resident&&!resident.dead)return resident;
+ const proc=spawn(python,[path.join(root,'ocr/worker.py'),'--serve'],{cwd:root,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8',OMP_THREAD_LIMIT:'2'},stdio:['pipe','pipe','pipe']});
+ const worker={proc,dead:false,buffer:'',pending:null};
+ proc.stdout.setEncoding('utf8');proc.stderr.resume();proc.stdin.on('error',()=>{});
+ proc.stdout.on('data',chunk=>{worker.buffer+=chunk;let i;while((i=worker.buffer.indexOf('\n'))>=0){const line=worker.buffer.slice(0,i);worker.buffer=worker.buffer.slice(i+1);const done=worker.pending;worker.pending=null;if(done)done(line);}});
+ const dead=()=>{worker.dead=true;const done=worker.pending;worker.pending=null;if(done)done(null);};
+ proc.on('close',dead);proc.on('error',dead);
+ resident=worker;return worker;
+}
+function runResident(input,timeout=180000){
+ return new Promise((resolve,reject)=>{
+  const worker=residentWorker();
+  if(worker.pending)return reject(Error('RESIDENT_BUSY'));
+  const deadline=setTimeout(()=>{worker.pending=null;worker.proc.kill();reject(Error('OCR vượt thời gian cho phép. Hãy gửi ảnh rõ nét hoặc tách PDF.'));},timeout);
+  worker.pending=line=>{clearTimeout(deadline);if(line==null)return reject(Error('RESIDENT_STOPPED'));
+   try{const result=JSON.parse(line);if(result.error)return reject(Error(result.error));resolve(result);}catch{reject(Error('Không đọc được chứng từ.'));}};
+  worker.proc.stdin.write(JSON.stringify(input)+'\n');
+ });
+}
+async function recognizeFile(input){
+ if(process.env.OCR_RESIDENT==='false')return runPython(input);
+ try{return await runResident(input);}
+ catch(e){if(/^RESIDENT_(BUSY|STOPPED)$/.test(e.message))return runPython(input);throw e;}
+}
 async function preview(input){const r=await runPython({op:'preview',path:input},30000);return Buffer.from(r.jpeg,'base64');}
-function health(){return {available,engine:'Tesseract 5 / vie+eng',local:true,auto:process.env.OCR_AUTO!=='false',message:healthError||null};}
+function health(){return {available,engine:'Tesseract 5 / vie+eng'+(aiInfo&&aiInfo.enabled?' + VietOCR ('+aiInfo.model+')':''),ai:aiInfo,local:true,auto:process.env.OCR_AUTO!=='false',message:healthError||null};}
 async function enqueue(number,user=null,force=false){
  if(user&&!['STAFF','ASSESSOR','ADMIN'].includes(user.role))fail('Chỉ nhân viên thẩm định được chạy OCR.',403);
  if(!available)fail('OCR chưa sẵn sàng. Kiểm tra môi trường Python và bộ ngôn ngữ trên máy chủ.',503);
@@ -81,7 +109,7 @@ async function processJob(job){
    if(!/^[a-f0-9-]{36}\.(png|jpe?g|pdf|xml|heic|heif)$/i.test(file.StorageKey))throw Error('Đường dẫn chứng từ chưa hợp lệ cho OCR.');
    const input=path.join(uploads,file.StorageKey),bytes=await fs.readFile(input);
    if(crypto.createHash('sha256').update(bytes).digest('hex')!==file.Sha256.toLowerCase())throw Error('Tệp đã thay đổi so với lúc tải lên. Vui lòng kiểm tra chứng từ gốc.');
-   const result=await runPython({path:input,category:file.DocumentTypeCode,maxPages:10});
+   const result=await recognizeFile({path:input,category:file.DocumentTypeCode,maxPages:10});
    if(result.warnings.includes('TOO_LITTLE_TEXT'))throw Error('Không đọc được đủ chữ. Vui lòng chụp rõ nội dung hoặc gửi lại bản gốc.');
    await saveResult(runId,result);succeeded++;
   }catch(e){
@@ -136,13 +164,14 @@ async function start(){
  stopped=false;
  try{
   await query("SELECT TOP(0) JobId FROM ins.OcrJob");
-  const info=await runPython({op:'health'},30000);available=info.modelsReady;
+  const info=await runPython({op:'health'},30000);available=info.modelsReady;aiInfo=info.ai||null;
   if(!available)throw Error('Thiếu bộ ngôn ngữ OCR.');
+  if(aiInfo&&aiInfo.enabled&&process.env.OCR_RESIDENT!=='false')residentWorker(); // load the AI model while the server starts
   await autoQueue();tick();
   timer=setInterval(tick,5000);timer.unref();
   scanTimer=setInterval(()=>autoQueue().catch(e=>console.error('OCR scan:',e.message)),30000);scanTimer.unref();
   console.log('Offline OCR ready: Vietnamese + English, phone photo preprocessing.');
  }catch(e){available=false;healthError=e.message;console.error('OCR unavailable:',e.message);}
 }
-function stop(){stopped=true;clearInterval(timer);clearInterval(scanTimer);}
-module.exports={start,stop,enqueue,health,preview,runPython};
+function stop(){stopped=true;clearInterval(timer);clearInterval(scanTimer);if(resident&&!resident.dead)resident.proc.kill();}
+module.exports={start,stop,enqueue,health,preview,runPython,recognizeFile};

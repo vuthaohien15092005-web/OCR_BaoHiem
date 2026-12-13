@@ -69,7 +69,10 @@ function assess(input){
  for(const def of definitions)if(!checks.some(c=>c.code===def.RuleCode))add(def.RuleCode,'UNKNOWN','Quy tắc chưa có bộ xử lý; yêu cầu thẩm định.');
  const issues=checks.filter(c=>['FAIL','UNKNOWN','ERROR'].includes(c.outcome));
  const failure=issues.filter(c=>c.outcome==='FAIL').map(c=>({c,d:definitions.find(d=>d.RuleCode===c.code)})).filter(v=>v.d).sort((a,b)=>a.d.Priority-b.d.Priority||a.d.RuleCode.localeCompare(b.d.RuleCode));
- const primary=failure[0],route=primary?.d.FailureRoute||'MANUAL_REVIEW';
+ // Hợp đồng không hiệu lực (R1_1) hoặc ngày sự kiện ngoài thời hạn (R1_3) chỉ phụ thuộc hợp đồng và lời khai,
+ // nên yêu cầu khách chụp lại chứng từ là vô ích: ưu tiên luồng từ chối (nhân viên vẫn xác nhận) trước luồng bổ sung.
+ const contractFailure=failure.find(f=>['R1_1','R1_3'].includes(f.c.code)&&f.d.FailureRoute==='AUTO_REJECTED');
+ const primary=contractFailure||failure[0],route=primary?.d.FailureRoute||'MANUAL_REVIEW';
  return {checks,comparisons,invoices,route,issue:primary?.d.FailureCode||(issues.length?'REVIEW_INCOMPLETE_DATA':null),allPassed:issues.length===0};
 }
 module.exports={assess,value,invoice,sameInvoice};

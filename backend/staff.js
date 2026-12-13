@@ -30,7 +30,7 @@ async function detail(user,number){
  SELECT TOP(1) ApprovedAmount,CurrencyCode,CalculationNote,EnteredAt FROM ins.Settlement WHERE ClaimId=@cid AND IsCurrent=1;
  SELECT j.JobId,j.StatusCode,j.FileCount,j.ProcessedFiles,j.AttemptCount,j.ErrorMessage,j.StartedAt,j.CompletedAt FROM ins.OcrJob j WHERE j.SubmissionId=@sid;
  SELECT f.DocumentFileId,f.DocumentTypeCode,f.OriginalFileName,e.ExtractionRunId,e.EngineType,e.StatusCode,e.ConfidenceScore,e.ErrorMessage,e.CompletedAt,
- LEFT(e.RawText,30000) RawText,DATALENGTH(e.RawText)/2 TextLength,JSON_QUERY(e.RawResultJson,'$.warnings') Warnings,JSON_VALUE(e.RawResultJson,'$.pageCount') PageCount
+ LEFT(e.RawText,30000) RawText,DATALENGTH(e.RawText)/2 TextLength,JSON_QUERY(e.RawResultJson,'$.warnings') Warnings,JSON_QUERY(e.RawResultJson,'$.ai') Ai,JSON_VALUE(e.RawResultJson,'$.pageCount') PageCount
  FROM ins.SubmissionDocument sd JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId
  CROSS APPLY(SELECT TOP(1) * FROM ins.ExtractionRun e WHERE e.DocumentFileId=f.DocumentFileId ORDER BY ExtractionRunId DESC)e
  WHERE sd.SubmissionId=@sid ORDER BY f.DocumentFileId;
