@@ -12,6 +12,8 @@ for(let i=0;i<60;i++)rows.push({ClaimId:i+1,ClaimNumber:'CLM-T-'+String(i+1).pad
 // Khai khống số tiền
 rows.push({ClaimId:200,ClaimNumber:'CLM-T-BIG',WorkflowStatus:'MANUAL_REVIEW',SubmittedAt:day(290),MemberKey:'B1',DeclaredFullName:'Big',BankKey:'VCB:BIG',HospitalName:'BV 2',
  EventDate:day(290),CoverageStart:'2025-01-01',ClaimAmount:28000000,TreatmentType:'OUTPATIENT',WaitingClass:'COMMON'});
+rows.push({ClaimId:300,ClaimNumber:'CLM-T-QR',WorkflowStatus:'MANUAL_REVIEW',SubmittedAt:day(295),MemberKey:'Q1',DeclaredFullName:'Qr',BankKey:'VCB:QR',HospitalName:'BV 3',
+ EventDate:day(295),CoverageStart:'2025-01-01',ClaimAmount:900000,TreatmentType:'OUTPATIENT',WaitingClass:'COMMON',QrMismatch:JSON.stringify([{code:'TOTAL_AMOUNT',label:'Tổng tiền',printed:'2500000',qr:'2100000'}])});
 let calls=0;
 require.cache[dbPath]={id:dbPath,filename:dbPath,loaded:true,exports:{query:async sql=>{calls++;
  if(/FROM ins\.Claim c\s+CROSS APPLY\(SELECT TOP\(1\) \* FROM ins\.ClaimSubmission/.test(sql))return [rows];
@@ -33,6 +35,8 @@ let pass=0,total=0;const check=(ok,name)=>{total++;if(ok)pass++;console.log((ok?
  check(none.available===false,'hồ sơ không có trong danh mục trả về available=false');
  const before=calls;await fraud.forClaim(staffUser,'CLM-T-001');
  check(calls===before,'danh mục được cache, không truy vấn lại trong 30 giây');
+ const qr=await fraud.forClaim(staffUser,'CLM-T-QR');
+ check(qr.signals.some(s=>s.code==='F5_QR_MISMATCH'),'hóa đơn có chữ in khác mã QR → F5');
  const d=await fraud.dashboard(staffUser);
  check(d.totals.claims===64&&d.supplementRate===9.4,'bảng điều hành tổng hợp đúng số hồ sơ và tỷ lệ bổ sung');
  check(d.fraud.flagged.some(r=>r.claimNumber==='CLM-T-BIG'&&r.anomalous)&&d.fraud.flagged.some(r=>r.codes.includes('F1_SHARED_ACCOUNT')),'danh sách cần chú ý có cả hồ sơ luật và hồ sơ học máy');

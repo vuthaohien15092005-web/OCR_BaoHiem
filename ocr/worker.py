@@ -11,6 +11,7 @@ import pillow_heif
 import tesserocr
 from tesserocr import PSM,OEM,RIL
 import ai_reader
+import qr_reader
 from extract_fields import check_total,fold,line_items,normalize,parse,recover_series,table_rows,VERSION
 
 pillow_heif.register_heif_opener()
@@ -167,6 +168,7 @@ def retry_cost_table(image,sources,total,page,ai_pass=None):
 
 def photo_page(image,page,category):
  rgb=np.array(image);original=[image.width,image.height];notes=[]
+ source_rgb=rgb
  if min(original)<700:notes.append("LOW_RESOLUTION")
  if max(original)>3600:
   factor=3600/max(original);rgb=cv2.resize(rgb,None,fx=factor,fy=factor,interpolation=cv2.INTER_AREA)
@@ -240,6 +242,12 @@ def photo_page(image,page,category):
   candidate["recognitionSource"]="vie/grayscale"
   if previous:fields[fields.index(previous)]=candidate
   else:fields.append(candidate)
+ # E-invoice QR: machine-readable data checks (and if needed replaces) the printed fields.
+ qr=None
+ if category=="INVOICE":
+  payloads=qr_reader.decode(source_rgb)
+  qr=qr_reader.reconcile(fields,payloads,page) if payloads else {"found":False}
+  if qr.get("mismatchCount"):notes.append("QR_MISMATCH")
  # Complement rows from passes on the same image using their coordinates.
  total=next((f for f in fields if f["code"]=="TOTAL_AMOUNT" and f["value"] is not None),None)
  alternates=[candidate["lines"] for candidate in [*candidates,vietnamese] if candidate is not best]
@@ -250,7 +258,7 @@ def photo_page(image,page,category):
   if retry:items=line_items(best["lines"],[*alternates,retry],total=target)
  if total:check_total(total,items)
  return {**best,"fields":fields,"lineItems":items,"warnings":notes,"engine":"TESSERACT","page":page,
-  "aiPass":ai_pass,
+  "aiPass":ai_pass,"qr":qr,
   "vietnamesePass":{"text":vietnamese["text"],"lines":vietnamese["lines"],"selectionDifferences":diagnostics},
   "preprocessing":{"exifTranspose":True,"perspectiveCorrected":cropped,"orientationDegrees":rotation,"orientationConfidence":orient_conf,"deskewDegrees":angle,
   "originalSize":original,"processedSize":[gray.shape[1],gray.shape[0]],"coordinateSpace":"processed-image","blurMetric":round(blur,2),"smallTextScale":small_scale}}
@@ -325,10 +333,11 @@ def process(request):
  text="\n\n".join("=== Trang "+str(p["page"])+" ===\n"+p["text"]+
   ("\n=== Lượt đọc tiếng Việt, cùng ảnh gốc ===\n"+p["vietnamesePass"]["text"] if p.get("vietnamesePass") else "") for p in pages)
  if sum(c.isalnum() for c in text)<15:warning_list.append("TOO_LITTLE_TEXT")
+ qr=next((p["qr"] for p in pages if p.get("qr") and p["qr"].get("found")),next((p["qr"] for p in pages if p.get("qr")),None))
  ai=[p["aiPass"] for p in pages if p.get("aiPass")]
  ai_summary={"engine":next((a["engine"] for a in ai if a.get("engine")),None),"changedWords":sum(a.get("changedWords",0) for a in ai),
   "seconds":round(sum(a.get("seconds",0) for a in ai),2),"changes":[c for a in ai for c in a.get("changes",[])][:40]} if ai else None
- return {"engine":engine,"engineVersion":ENGINE+"/"+tesserocr.tesseract_version().splitlines()[0]+("+"+ai_summary["engine"] if ai_summary and ai_summary["engine"] else ""),"templateVersion":VERSION,"ai":ai_summary,
+ return {"engine":engine,"engineVersion":ENGINE+"/"+tesserocr.tesseract_version().splitlines()[0]+("+"+ai_summary["engine"] if ai_summary and ai_summary["engine"] else ""),"templateVersion":VERSION,"ai":ai_summary,"qr":qr,
   "confidence":round(sum(confs)/len(confs),2) if confs else None,"text":text,"fields":fields,
   "lineItems":[item for p in pages for item in p["lineItems"]],"warnings":list(dict.fromkeys(warning_list)),
   "pages":[{k:v for k,v in p.items() if k not in ("fields","lineItems","text")} for p in pages],"pageCount":len(pages)}

@@ -136,7 +136,7 @@
    '</section><hr class="thin-line">';
  }
 
- const fraudNames={F1_SHARED_ACCOUNT:'Tài khoản nhận tiền dùng chung',F2_HOSPITAL_SPIKE:'Cơ sở y tế tăng hồ sơ đột biến',F3_RIGHT_AFTER_WAITING:'Điều trị ngay sau thời gian chờ',F4_FREQUENT_CLAIMS:'Nộp hồ sơ dày đặc'};
+ const fraudNames={F1_SHARED_ACCOUNT:'Tài khoản nhận tiền dùng chung',F2_HOSPITAL_SPIKE:'Cơ sở y tế tăng hồ sơ đột biến',F3_RIGHT_AFTER_WAITING:'Điều trị ngay sau thời gian chờ',F4_FREQUENT_CLAIMS:'Nộp hồ sơ dày đặc',F5_QR_MISMATCH:'Chữ in khác mã QR hóa đơn'};
  function scoreMeter(score,threshold=.65){
   if(score==null)return '';
   const pct=Math.round(score*100),mark=Math.round(threshold*100);
@@ -151,7 +151,7 @@
   const ml=a&&a.score!=null?`<div class="check-item"><span class="check-mark ${a.anomalous?'unknown':''}">${a.anomalous?'!':'✓'}</span><div><strong>Học máy (Isolation Forest) · ${a.anomalous?'Bất thường so với danh mục':'Trong vùng bình thường'}</strong>${scoreMeter(a.score,f.model?.threshold)}${a.topFactors?.length?'<p>Yếu tố lệch nhiều nhất: '+a.topFactors.map(t=>esc(t.text||t.label)).join('; ')+'.</p>':''}</div></div>`:
    `<div class="check-item"><span class="check-mark">—</span><div><strong>Học máy (Isolation Forest)</strong><p>${esc(a?.note||'Chưa đủ dữ liệu để chấm điểm.')}</p></div></div>`;
   const ok=!signals.length&&!(a&&a.anomalous);
-  return `<section class="fraud-block ${ok?'':'warn'}" aria-label="Cảnh báo trục lợi"><div class="section-label">CẢNH BÁO TRỤC LỢI · LUẬT F1–F4 + HỌC MÁY</div>`+
+  return `<section class="fraud-block ${ok?'':'warn'}" aria-label="Cảnh báo trục lợi"><div class="section-label">CẢNH BÁO TRỤC LỢI · LUẬT F1–F5 + HỌC MÁY</div>`+
    (ok?`<p class="fraud-ok">Không có dấu hiệu bất thường khi so với ${f.portfolioSize} hồ sơ trong hệ thống.</p>`:`<p class="fraud-note">Cảnh báo chỉ để ưu tiên thẩm định, không tự kết luận gian lận.</p>`)+items+ml+'</section><hr class="thin-line">';
  }
  function renderDetailBody(){
@@ -337,6 +337,18 @@
  }
  const ocrFieldNames={PATIENT_NAME:'Họ tên bệnh nhân',IDENTITY_NUMBER:'Mã định danh',MEDICAL_DATE:'Ngày khám',INVOICE_DATE:'Ngày hóa đơn',PRESCRIPTION_DATE:'Ngày kê đơn',ADMISSION_DATE:'Ngày nhập viện',DISCHARGE_DATE:'Ngày xuất viện',ICD10_CODE:'Mã ICD-10',DIAGNOSIS_TEXT:'Chẩn đoán',INVOICE_NUMBER:'Số hóa đơn',TEMPLATE_NUMBER:'Mẫu số',SERIES:'Ký hiệu',SELLER_NAME:'Cơ sở y tế / bên bán',SELLER_TAX_CODE:'Mã số thuế',LOOKUP_CODE:'Mã tra cứu',TOTAL_AMOUNT:'Tổng tiền',POLICY_NUMBER:'Số hợp đồng',MEMBER_NUMBER:'Mã thành viên'};
 
+
+ const qrLabels={SELLER_TAX_CODE:'Mã số thuế',TEMPLATE_NUMBER:'Mẫu số',SERIES:'Ký hiệu',INVOICE_NUMBER:'Số hóa đơn',INVOICE_DATE:'Ngày hóa đơn',TOTAL_AMOUNT:'Tổng tiền',LOOKUP_CODE:'Mã tra cứu'};
+ function qrBox(run){
+  const qr=parseJson(run.Qr);
+  if(!qr||!qr.found)return run.DocumentTypeCode==='INVOICE'&&qr&&qr.found===false?'<div class="qr-box muted-box"><strong>Mã QR hóa đơn: không tìm thấy</strong><small>Chỉ dùng kết quả OCR. Hóa đơn điện tử thường in mã QR ở góc; khách có thể chụp lại cho rõ mã.</small></div>':'';
+  if(!qr.recognized)return '<div class="qr-box muted-box"><strong>Có mã QR nhưng không phải dữ liệu hóa đơn đọc được</strong><small>'+esc((qr.payloads||[])[0]||'')+'</small></div>';
+  const fmt=(c,v)=>c==='TOTAL_AMOUNT'?amount(v):c==='INVOICE_DATE'?date(v):v;
+  const bad=qr.mismatched||[];
+  return `<div class="qr-box ${bad.length?'bad':''}"><strong>Mã QR hóa đơn · khớp ${qr.matched.length} trường${qr.filled.length?' · bổ sung '+qr.filled.length+' trường OCR thiếu':''}${bad.length?' · lệch '+bad.length+' trường':''}</strong>`+
+   (bad.length?'<ul>'+bad.map(m=>`<li><b>${esc(m.label)}</b>: chữ in ${esc(fmt(m.code,m.printed))} · trong mã QR ${esc(fmt(m.code,m.qr))}</li>`).join('')+'</ul><small>Hệ thống dùng giá trị trong mã QR. Chữ in khác mã: OCR đọc sai hoặc chứng từ đã bị sửa, cần xem ảnh gốc.</small>':
+   `<small>${Object.entries(qr.fields||{}).map(([c,v])=>esc(qrLabels[c]||c)+': '+esc(fmt(c,v))).join(' · ')}</small>`)+'</div>';
+ }
  function aiBox(run){
   const ai=parseJson(run.Ai);
   if(!ai||!ai.engine)return '';
@@ -351,10 +363,10 @@
    (!runs.length?'<div class="empty"><h3>Chưa có kết quả trích xuất</h3><p>Bấm “Đọc chứng từ OCR” để đọc bộ chứng từ hiện tại. Hồ sơ mới cũng được tự động đưa vào hàng đợi OCR.</p></div>':
    runs.map(run=>{
     const order=Object.keys(ocrFieldNames),values=detail.extractions.filter(v=>v.DocumentFileId===run.DocumentFileId).sort((a,b)=>order.indexOf(a.FieldCode)-order.indexOf(b.FieldCode));
-    const warnings=(parseJson(run.Warnings)||[]).filter(w=>!['LOW_OCR_CONFIDENCE','FIELDS_REQUIRE_REVIEW','POSSIBLE_BLUR','LOW_RESOLUTION'].includes(w)),warningNames={POSSIBLE_BLUR:'Ảnh có thể bị mờ',LOW_RESOLUTION:'Độ phân giải thấp',LOW_OCR_CONFIDENCE:'OCR chưa chắc chắn',TOO_LITTLE_TEXT:'Không đọc được đủ chữ',FIELDS_REQUIRE_REVIEW:'Có trường cần rà soát'};
+    const warnings=(parseJson(run.Warnings)||[]).filter(w=>!['LOW_OCR_CONFIDENCE','FIELDS_REQUIRE_REVIEW','POSSIBLE_BLUR','LOW_RESOLUTION'].includes(w)),warningNames={POSSIBLE_BLUR:'Ảnh có thể bị mờ',LOW_RESOLUTION:'Độ phân giải thấp',LOW_OCR_CONFIDENCE:'OCR chưa chắc chắn',TOO_LITTLE_TEXT:'Không đọc được đủ chữ',QR_MISMATCH:'Chữ in khác mã QR',FIELDS_REQUIRE_REVIEW:'Có trường cần rà soát'};
     return '<section class="ocr-file"><h3>'+esc(run.OriginalFileName)+'</h3><p class="subtitle">'+esc(run.EngineType)+' · '+(run.StatusCode==='SUCCEEDED'?'Đã đọc':run.StatusCode==='FAILED'?'Đọc thất bại':'Đang đọc')+(run.PageCount?' · '+esc(run.PageCount)+' trang':'')+(run.ConfidenceScore!=null?' · Điểm engine: '+Number(run.ConfidenceScore).toFixed(1)+'/100':'')+'</p>'+
      (run.ErrorMessage?'<p class="ocr-needs-review">'+esc(run.ErrorMessage)+'</p>':'')+
-     aiBox(run)+
+     qrBox(run)+aiBox(run)+
      (Array.isArray(warnings)&&warnings.length?'<div class="ocr-warnings">'+warnings.map(w=>'<span class="pill amber">'+esc(warningNames[w]||w)+'</span>').join(' ')+'</div>':'')+
      (values.length?'<table class="comparison ocr-fields"><thead><tr><th>TRƯỜNG TRÍCH XUẤT</th><th>GIÁ TRỊ ĐỌC ĐƯỢC</th><th>TRÍCH XUẤT</th></tr></thead><tbody>'+values.map(v=>'<tr><td>'+esc(ocrFieldNames[v.FieldCode]||v.FieldCode)+(v.PageNumber?'<small>Trang '+v.PageNumber+'</small>':'')+'</td><td class="'+(['MISSING','INVALID'].includes(v.ValueStatus)?'ocr-needs-review':'')+'">'+esc(v.NormalizedValue??'Chưa đọc được')+'</td><td><small>'+({READ:'Đã đọc',LOW_CONFIDENCE:'Đã đọc',MISSING:'Thiếu dữ liệu',INVALID:'Chưa hợp lệ'})[v.ValueStatus]+(v.ConfidenceScore!=null?'<br>'+Number(v.ConfidenceScore).toFixed(1)+'/100':'')+'</small></td></tr>').join('')+'</tbody></table>':'')+
      (run.RawText?'<details class="ocr-raw"><summary>Văn bản gốc từ '+esc(run.EngineType)+'</summary><pre>'+esc(run.RawText)+'</pre>'+(run.TextLength>30000?'<p>Đang hiển thị 30.000 ký tự đầu; bản đầy đủ được lưu trong SQL.</p>':'')+'</details>':'')+'</section>';
@@ -481,7 +493,7 @@
    `<section class="panel"><div class="panel-head"><div><h2>OCR + AI cục bộ</h2><p>Tesseract đọc chứng từ, VietOCR khôi phục dấu tiếng Việt.</p></div></div>${info([['Lượt đọc thành công',String(d.ocr.runs)],['Thời gian trung bình / tệp',d.ocr.avgSeconds==null?'—':d.ocr.avgSeconds+' giây'],['Điểm engine trung bình',d.ocr.avgConfidence==null?'—':d.ocr.avgConfidence+'/100'],['Tệp được AI sửa dấu',d.ocr.aiDocs+' tệp · '+d.ocr.aiWords+' từ']])}</section>`+
    `<section class="panel"><div class="panel-head"><div><h2>Hồ sơ nhận 30 ngày gần nhất</h2><p>Theo ngày gửi (giờ Việt Nam).</p></div></div>${d.daily.length?bars(d.daily,r=>date(r.day),r=>r.claims):'<p class="muted">Chưa có hồ sơ trong 30 ngày.</p>'}</section>`+
    '</div>'+
-   `<section class="panel"><div class="panel-head"><div><h2>Hồ sơ cần chú ý trục lợi</h2><p>Luật F1–F4 bắt ${f.rulesCount} hồ sơ · Học máy Isolation Forest bắt ${f.mlCount} hồ sơ ${f.mlReady?'':'(cần ≥ 30 hồ sơ để huấn luyện)'} · trên ${f.portfolioSize} hồ sơ.</p></div><span class="pill ${f.flagged.length?'amber':'gray'}">${f.flagged.length} hồ sơ</span></div>`+
+   `<section class="panel"><div class="panel-head"><div><h2>Hồ sơ cần chú ý trục lợi</h2><p>Luật F1–F5 bắt ${f.rulesCount} hồ sơ · Học máy Isolation Forest bắt ${f.mlCount} hồ sơ ${f.mlReady?'':'(cần ≥ 30 hồ sơ để huấn luyện)'} · trên ${f.portfolioSize} hồ sơ.</p></div><span class="pill ${f.flagged.length?'amber':'gray'}">${f.flagged.length} hồ sơ</span></div>`+
    (f.flagged.length?'<div class="table-scroll"><table><thead><tr><th>HỒ SƠ</th><th>NGƯỜI ĐƯỢC BẢO HIỂM</th><th>DẤU HIỆU</th><th>ĐIỂM HỌC MÁY</th><th></th></tr></thead><tbody>'+f.flagged.map(r=>`<tr><td><strong>${esc(r.claimNumber)}</strong><small>${esc(statusNames[r.status]||r.status)} · ${date(r.visitDate)}</small></td><td>${esc(r.name)}<small>${esc(r.hospital)} · ${amount(r.amount)}</small></td><td>${r.codes.map(c=>'<span class="pill amber" title="'+esc(fraudNames[c]||c)+'">'+esc(c.slice(0,2))+'</span>').join(' ')}${r.anomalous?' <span class="pill red">ML</span>':''}<small>${esc(r.reasons[0]||(r.topFactors[0]?r.topFactors[0].text||r.topFactors[0].label:''))}</small></td><td>${scoreMeter(r.score)}</td><td>${records().some(c=>c.id===r.claimNumber)?`<a class="row-action" href="#claim/${encodeURIComponent(r.claimNumber)}">Mở${icon('arrow')}</a>`:''}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty"><h3>Chưa có hồ sơ bất thường</h3><p>Các cảnh báo xuất hiện khi danh mục có dấu hiệu trùng tài khoản, tăng đột biến, điều trị ngay sau thời gian chờ, nộp dày đặc hoặc bị mô hình đánh giá bất thường.</p></div>')+'</section>'+
    `<p class="muted dash-foot">Cập nhật ${time(d.generatedAt)} · Chỉ đọc dữ liệu, không thay đổi trạng thái hồ sơ.</p>`;
   $('#main').innerHTML=html;$('#dash-refresh').onclick=renderDashboard;syncHeader();

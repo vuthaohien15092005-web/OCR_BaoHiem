@@ -1,7 +1,7 @@
 # OCR_BaoHiem – bản cuối kỳ (nhánh `CK-AI-Demo`)
 
 Nhánh này được tách từ `Leo` và giữ nguyên toàn bộ chức năng của `Leo` (tính quyền lợi theo dòng, chi trả 2 đợt).
-Bốn phần làm thêm cho buổi demo cuối kỳ:
+Sáu phần làm thêm cho buổi demo cuối kỳ:
 
 | # | Phần làm thêm | Công nghệ | Kết quả đo |
 |---|---|---|---|
@@ -9,6 +9,8 @@ Bốn phần làm thêm cho buổi demo cuối kỳ:
 | 2 | Cảnh báo trục lợi trong màn thẩm định | Luật F1–F4 + học máy không giám sát **Isolation Forest** (tự viết, không thư viện) | Danh mục mô phỏng 1.441 hồ sơ: bắt 23/32 hồ sơ gài sẵn, cảnh báo nhầm 1,9% |
 | 3 | Bảng điều hành cho quản lý | Truy vấn tổng hợp SQL Server, biểu đồ HTML/CSS | Hồ sơ theo trạng thái, phân luồng tự động, tỷ lệ bổ sung, hiệu quả OCR + AI, danh sách cần chú ý |
 | 4 | Chụp chứng từ bằng điện thoại, kiểm tra ảnh mờ ngay trên máy | Camera `capture`, độ nét Laplacian trên canvas, chạy qua mạng LAN | Ảnh quá mờ bị chặn trước khi gửi, ảnh hơi mờ/tối được nhắc chụp lại |
+| 5 | Đọc mã QR trên hóa đơn điện tử, đối chiếu tự động với chữ in | OpenCV QRCodeDetector (không thêm thư viện) | 3/3 ảnh mẫu giải mã được (cả ảnh chụp nghiêng, tối); phát hiện tổng tiền in khác mã QR → cảnh báo F5 |
+| 6 | Trợ lý hồ sơ (chatbot) cho khách hàng | Mô hình TF-IDF + cosine kNN tiếng Việt tự huấn luyện trên máy chủ, **không gọi API LLM** | Hiểu đúng 37/40 = 92,5% câu hỏi chưa gặp (có dấu và không dấu); chỉ trả lời từ hồ sơ của chính khách |
 
 Ngoài ra sửa lỗi phân luồng **S05**: hợp đồng tạm ngưng nhưng ảnh mờ trước đây bị chuyển "Cần bổ sung" (bắt khách chụp lại vô ích), nay chuyển "Từ chối tự động" (nhân viên vẫn xác nhận). Đánh giá đầu–cuối 40 tình huống: 39/40 → **40/40**.
 
@@ -33,7 +35,9 @@ Chạy cho điện thoại cùng Wi-Fi: `dev-lan.bat` (in ra địa chỉ `http:
 2. **OCR + AI** (máy tính, tài khoản nhân viên): mở hồ sơ vừa gửi → tab *Kết quả OCR*. Khung "AI VietOCR" liệt kê các từ được khôi phục dấu (ví dụ `hong → họng`, `MO PHONG → MÔ PHỎNG`, `nghiém → nghiệm`). Nhấn mạnh: AI chỉ được *thêm* dấu, không được đổi chữ số hay ký tự gốc.
 3. **Cảnh báo trục lợi**: tab *Tổng quan* → khối "Cảnh báo trục lợi". Mở hồ sơ khai số tiền lớn bất thường: luật F1–F4 không bắt được, Isolation Forest chấm 0,7x > ngưỡng 0,65 và giải thích "Số tiền gấp ~24 lần trung vị của cùng cơ sở y tế".
 4. **Bảng điều hành**: menu *Bảng điều hành* → các chỉ số tự động hóa, OCR + AI, danh sách hồ sơ cần chú ý (gắn nhãn F1–F4 / ML), bấm *Mở* để vào hồ sơ.
-5. **Chi trả 2 đợt** (đã có ở Leo) nếu còn thời gian.
+5. **Mã QR hóa đơn**: nộp hồ sơ dùng ảnh `test-data/qr/hoa-don-qr-lech-tong-tien.png` (chữ in 2.500.000 ₫, mã QR 2.100.000 ₫). Tab *Kết quả OCR* hiện khung đỏ "khớp 6 trường · lệch 1 trường"; tab *Tổng quan* có cảnh báo F5. So với ảnh `hoa-don-qr-khop.png`: khung xanh, khớp 7/7.
+6. **Trợ lý hồ sơ** (điện thoại, tài khoản khách hàng): nút *Trợ lý hồ sơ* góc phải dưới. Hỏi gõ không dấu "ho so cua toi den dau roi", rồi "còn bao nhiêu tiền chưa nhận?": trợ lý trả lời đúng hồ sơ, số tiền đợt 1/đợt 2, che số tài khoản.
+7. **Chi trả 2 đợt** (đã có ở Leo) nếu còn thời gian.
 
 Dữ liệu cho bước 3–4: mô hình cần tối thiểu 30 hồ sơ đã gửi. Có thể nộp nhanh nhiều hồ sơ demo bằng các tài khoản khách hàng mẫu; trước buổi demo nên chạy thử để danh sách có sẵn.
 
@@ -56,6 +60,18 @@ Dữ liệu cho bước 3–4: mô hình cần tối thiểu 30 hồ sơ đã g�
 Độ nét = phương sai Laplacian 4 lân cận trên ảnh xám thu về cạnh dài 1000 px. Ngưỡng hiệu chỉnh bằng cách làm mờ dần bảng kê mẫu và chạy OCR: < 25 không còn đọc được trường quan trọng → chặn; 25–120 bắt đầu mất trường → nhắc; độ sáng trung bình < 60 → nhắc chụp nơi đủ sáng.
 Qua `http://<IP-LAN>` trình duyệt không có `crypto.subtle`/`crypto.randomUUID`; mã đã có phương án thay thế (máy chủ vẫn kiểm tra trùng hóa đơn).
 
+### 3.4 Mã QR hóa đơn điện tử (`ocr/qr_reader.py`)
+- Với chứng từ loại Hóa đơn, worker tìm mã QR trên ảnh gốc (thử nhiều tỷ lệ và bản nhị phân hóa, ~0,1–0,4 giây).
+- Nội dung QR khác nhau theo nhà cung cấp hóa đơn; bộ phân tích nhận dạng có nhãn: `khóa=giá trị`, URL tra cứu, JSON, chuỗi ID–độ dài–giá trị (cấu trúc theo QĐ 1450/QĐ-TCT; bảng ID trong `TLV_IDS` là của dự án, cần thay theo nhà cung cấp thật). Chuỗi không có nhãn: không đoán.
+- Đối chiếu: OCR thiếu → điền từ QR; OCR trùng QR → đánh dấu đã xác thực; OCR khác QR → dùng giá trị QR (dữ liệu máy), giữ giá trị chữ in, thêm cảnh báo `QR_MISMATCH` và tín hiệu trục lợi **F5**.
+- Ảnh mẫu tạo bằng `test-data/qr/generate.py` (dữ liệu mô phỏng).
+
+### 3.5 Trợ lý hồ sơ (`backend/assistant.js`, `customer/assistant.js`)
+- 10 ý định (tình trạng, cần bổ sung, chi trả, lý do từ chối, giấy tờ cần chuẩn bị, thời gian chờ, cách chụp ảnh, gặp nhân viên, chào, cảm ơn), ~75 câu mẫu.
+- Mô hình: bỏ dấu → từ đơn + cặp từ → TF-IDF → cosine với câu mẫu, điểm ý định = trung bình 2 câu gần nhất; dưới 0,2 thì hỏi lại kèm gợi ý.
+- Câu trả lời lấy từ `claims.list` của chính khách hàng (`POST /api/assistant`, chỉ tài khoản khách hàng). Hồ sơ "Từ chối tự động" chưa được nhân viên xác nhận vẫn báo là "đang thẩm định"; số tài khoản chỉ hiện 4 số cuối.
+- Sai 3/40 câu kiểm thử (ví dụ "số tổng đài là bao nhiêu" bị hiểu thành hỏi về chi trả). Muốn tốt hơn: thêm câu mẫu vào `INTENTS`.
+
 ## 4. Kết quả đo (tái lập được)
 
 | Phép đo | Lệnh | Leo | CK-AI-Demo |
@@ -66,14 +82,17 @@ Qua `http://<IP-LAN>` trình duyệt không có `crypto.subtle`/`crypto.randomUU
 | Thời gian OCR/tệp (máy 2 nhân, tiến trình thường trú) | `backend/ocr.js` | ~1,3 s | ~3–4 s (lần đầu +5 s nạp mô hình) |
 | Danh mục mô phỏng 1.441 hồ sơ: hồ sơ gài sẵn bị phát hiện | `npm run sim:fraud` | luật: 18/32 | luật + ML: **23/32** (ML bắt 5/5 ca khai khống mà luật bỏ sót) |
 | Hồ sơ bình thường bị cảnh báo nhầm | như trên | 20/1.409 = 1,4% | 27/1.409 = 1,9% |
+| Ảnh hóa đơn có QR giải mã được (thẳng, chụp nghiêng tối, lệch tiền) | `ocr/test_qr.py` | – | 3/3, phát hiện 1/1 ca lệch |
+| Trợ lý hiểu đúng câu hỏi chưa gặp | `backend/assistant-test.js` | – | 37/40 = 92,5% |
 
 Lưu ý trung thực: dữ liệu là chứng từ và danh mục **mô phỏng**; kiểu S5 (khai khống số tiền) được gài để kiểm tra phần học máy. Kết quả cho thấy hai lớp bổ sung nhau, chưa phải độ chính xác trên dữ liệu thật.
 
 ## 5. Kiểm thử
 
 ```bat
-npm run test:ck          :: 74 luật nghiệp vụ, 22+5 quyền lợi, 11 tín hiệu, 6 mô hình, 10 dịch vụ trục lợi
+npm run test:ck          :: 74 luật nghiệp vụ, 22+5 quyền lợi, 12 tín hiệu, 6 mô hình, 11 dịch vụ trục lợi, 11 trợ lý
 npm run test:ai          :: 14 ca an toàn của lượt AI (không cần mô hình)
+npm run test:qr          :: 15 ca mã QR hóa đơn
 npm run test:ocr:parser  :: 34 ca trích xuất (như Leo)
 npm run test:ocr:images  :: 11 ca ảnh điện thoại (như Leo, nay có lượt AI)
 ```
@@ -87,6 +106,6 @@ node tools\eval\route_eval.js . tools\eval\out
 
 ## 6. Tệp mới / thay đổi
 
-- Mới: `ocr/ai_reader.py`, `ocr/setup_ai.py`, `ocr/test_ai_reader.py`, `ocr/requirements-ai.txt`, `backend/fraud.js`, `backend/fraud-signals.js`, `backend/anomaly.js`, `backend/*-test.js` (3 tệp), `tools/fraud-simulate.js`, `tools/eval/*`, `dev-lan.bat`, `README-CK.md`.
-- Sửa: `ocr/worker.py` (gọi lượt AI, chế độ thường trú `--serve`), `backend/ocr.js` (tiến trình thường trú, trạng thái AI), `backend/rule-logic.js` (S05), `backend/staff.js`, `backend/api.js`, `staff/staff.js`, `staff/staff.css`, `index.html` (menu Bảng điều hành), `customer/customer.js`, `api-store.js`, `package.json`, `backend/rules-test.js`.
+- Mới: `ocr/qr_reader.py`, `ocr/test_qr.py`, `test-data/qr/*`, `backend/assistant.js`, `backend/assistant-test.js`, `customer/assistant.js`, `ocr/ai_reader.py`, `ocr/setup_ai.py`, `ocr/test_ai_reader.py`, `ocr/requirements-ai.txt`, `backend/fraud.js`, `backend/fraud-signals.js`, `backend/anomaly.js`, `backend/*-test.js` (3 tệp), `tools/fraud-simulate.js`, `tools/eval/*`, `dev-lan.bat`, `README-CK.md`.
+- Sửa: `ocr/worker.py` (gọi lượt AI, chế độ thường trú `--serve`), `backend/ocr.js` (tiến trình thường trú, trạng thái AI), `backend/rule-logic.js` (S05), `backend/staff.js`, `backend/api.js`, `staff/staff.js`, `staff/staff.css`, `index.html` (menu Bảng điều hành), `customer/customer.js`, `customer/customer.css`, `customer/index.html`, `server.js`, `api-store.js`, `package.json`, `backend/rules-test.js`.
 - Không đổi cấu trúc CSDL: không cần chạy lại script SQL.

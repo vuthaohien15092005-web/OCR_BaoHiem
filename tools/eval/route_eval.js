@@ -1,7 +1,7 @@
 'use strict';
 // End-to-end check: real OCR output (from ocr_batch.py) -> group's rule engine -> route, vs business answer key.
 const path=require('path'),fs=require('fs'),crypto=require('crypto');
-const [repo,outDir]=process.argv.slice(2);
+const [repo,outDir]=process.argv.slice(2).map(p=>require('path').resolve(p));
 const {assess}=require(path.join(repo,'backend/rule-logic.js'));
 const ocr=JSON.parse(fs.readFileSync(path.join(outDir,'ocr_results.json'),'utf8'));
 const allCodes=['R1_1','R1_2','R1_3','R2_1','R2_2','R2_3','R2_4','R4_0','R4_1','R4_1_OPEN','R4_2','R4_3_QUALITY','R4_3_NAME','R4_3_AMOUNT','R4_3_DATE','R4_3_EVENT_DATE','R4_0_TYPE','R4_0_FIELDS'];

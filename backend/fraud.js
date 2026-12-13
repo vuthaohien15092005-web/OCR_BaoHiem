@@ -8,6 +8,7 @@ const {scorePortfolio,FEATURES}=require('./anomaly');
 
 const CACHE_MS=30000;
 let cache=null;
+function parseList(v){try{const x=JSON.parse(v||'[]');return Array.isArray(x)?x:[];}catch{return [];}}
 function authorize(user){if(!staff(user))fail('Chỉ nhân viên được xem cảnh báo trục lợi.',403);}
 
 async function portfolio(){
@@ -15,16 +16,19 @@ async function portfolio(){
  const [rows]=await query(`SELECT c.ClaimId,c.ClaimNumber,c.WorkflowStatus,c.SubmittedAt,
  COALESCE(CONVERT(varchar(20),c.PolicyMemberId),s.DeclaredMemberNumber) MemberKey,s.DeclaredFullName,
  s.BankCode+':'+s.BankAccountNumber BankKey,s.HospitalName,CONVERT(char(10),COALESCE(s.VisitDate,s.AdmissionDate),23) EventDate,
- CONVERT(char(10),m.CoverageStart,23) CoverageStart,s.ClaimAmount,s.TreatmentType,COALESCE(w.WaitingClass,'COMMON') WaitingClass
+ CONVERT(char(10),m.CoverageStart,23) CoverageStart,s.ClaimAmount,s.TreatmentType,COALESCE(w.WaitingClass,'COMMON') WaitingClass,q.QrMismatch
  FROM ins.Claim c
  CROSS APPLY(SELECT TOP(1) * FROM ins.ClaimSubmission x WHERE x.ClaimId=c.ClaimId ORDER BY x.SubmissionNo DESC)s
  LEFT JOIN ins.PolicyMember m ON m.PolicyMemberId=c.PolicyMemberId
  OUTER APPLY(SELECT TOP(1) rd.WaitingClass FROM ins.ExtractionRun er JOIN ins.ExtractedField ef ON ef.ExtractionRunId=er.ExtractionRunId
   JOIN ins.RuleDisease rd ON rd.DiseaseCode=ef.NormalizedValue WHERE er.ClaimId=c.ClaimId AND ef.FieldCode='ICD10_CODE' ORDER BY er.ExtractionRunId DESC,rd.RuleSetId DESC)w
+ OUTER APPLY(SELECT TOP(1) JSON_QUERY(er.RawResultJson,'$.qr.mismatched') QrMismatch FROM ins.SubmissionDocument sd
+  CROSS APPLY(SELECT TOP(1) * FROM ins.ExtractionRun x WHERE x.DocumentFileId=sd.DocumentFileId ORDER BY x.ExtractionRunId DESC)er
+  WHERE sd.SubmissionId=s.SubmissionId AND er.StatusCode='SUCCEEDED' AND TRY_CONVERT(int,JSON_VALUE(er.RawResultJson,'$.qr.mismatchCount'))>0)q
  WHERE c.WorkflowStatus<>'DRAFT'`);
  const claims=rows.map(r=>({claimId:r.ClaimNumber,memberId:r.MemberKey,bankAccount:r.BankKey,hospital:String(r.HospitalName||'').trim().toLocaleUpperCase('vi'),
   visitDate:r.EventDate,policyEffectiveDate:r.CoverageStart,diseaseGroup:r.WaitingClass==='SPECIAL'?'SPECIAL':'NORMAL',amount:Number(r.ClaimAmount),
-  name:r.DeclaredFullName,status:r.WorkflowStatus,submittedAt:r.SubmittedAt,treatment:r.TreatmentType}));
+  name:r.DeclaredFullName,status:r.WorkflowStatus,submittedAt:r.SubmittedAt,treatment:r.TreatmentType,qrMismatches:parseList(r.QrMismatch)}));
  const ml=scorePortfolio(claims);
  const data={claims,ml,byId:new Map(claims.map(c=>[c.claimId,c]))};
  cache={at:Date.now(),data};

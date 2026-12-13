@@ -4,7 +4,7 @@ const api=require('./backend/api');
 const ocr=require('./backend/ocr');
 const files={'/assets/tokens.css':'assets/tokens.css','/assets/logo.svg':'assets/logo.svg','/assets/insurance-logo.png':'assets/insurance-logo.png','/':'index.html','/index.html':'index.html','/staff':'index.html','/style.css':'style.css','/app.js':'app.js','/staff-portal.js':'staff-portal.js',
  '/api-store.js':'api-store.js','/portal-bootstrap.js':'portal-bootstrap.js','/customer/':'customer/index.html','/customer/index.html':'customer/index.html',
- '/customer/customer.css':'customer/customer.css','/customer/customer.js':'customer/customer.js','/login':'login/index.html','/login/':'login/index.html',
+ '/customer/customer.css':'customer/customer.css','/customer/customer.js':'customer/customer.js','/customer/assistant.js':'customer/assistant.js','/login':'login/index.html','/login/':'login/index.html',
  '/login/login.css':'login/login.css','/login/login.js':'login/login.js','/staff/':'index.html',
  '/staff/staff.css':'staff/staff.css','/staff/staff.js':'staff/staff.js',
  '/staff/demo/01_hoa-don.png':'test-data/chung-tu-ngoai-tru/01_hoa-don.png',

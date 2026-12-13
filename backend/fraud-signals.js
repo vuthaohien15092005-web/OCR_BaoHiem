@@ -58,6 +58,10 @@ function detectSignals(claim, history, options = {}) {
   if (same >= o.frequentMinClaims)
     out.push({ code: 'F4_FREQUENT_CLAIMS', reason: `Người được bảo hiểm có ${same} hồ sơ trong ${o.frequentWindowDays} ngày`, evidence: { count: same } });
 
+  // F5. Chữ in trên hóa đơn khác dữ liệu trong mã QR của chính hóa đơn đó
+  if (claim.qrMismatches && claim.qrMismatches.length)
+    out.push({ code: 'F5_QR_MISMATCH', reason: 'Chữ in trên hóa đơn khác mã QR: ' + claim.qrMismatches.map((m) => { const f = (v) => (m.code === 'TOTAL_AMOUNT' ? new Intl.NumberFormat('vi-VN').format(Number(v)) + ' ₫' : v); return `${m.label} in ${f(m.printed)}, trong mã QR ${f(m.qr)}`; }).join('; '), evidence: { fields: claim.qrMismatches } });
+
   return out;
 }
 

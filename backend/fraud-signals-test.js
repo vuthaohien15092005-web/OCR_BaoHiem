@@ -24,4 +24,5 @@ t('F3: còn trong thời gian chờ thì không cảnh báo (đã có quy tắc 
 t('F3: bệnh đặc biệt dùng mốc 365 ngày', () => assert.deepStrictEqual(codes({ ...base, policyEffectiveDate: '2025-10-12', diseaseGroup: 'SPECIAL' }, []), ['F3_RIGHT_AFTER_WAITING']));
 t('F4: 3 hồ sơ trong 30 ngày', () => assert.deepStrictEqual(codes(base, [{ ...base, visitDate: '2026-09-25' }, { ...base, visitDate: '2026-10-05' }]), ['F4_FREQUENT_CLAIMS']));
 t('lý do luôn có nội dung', () => detectSignals({ ...base, policyEffectiveDate: '2026-09-12' }, []).forEach((s) => assert.ok(s.reason.length > 10)));
-console.log(`PASS: ${n}/11 kiểm thử cảnh báo trục lợi`);
+t('F5: chữ in khác mã QR', () => assert.deepStrictEqual(codes({ ...base, qrMismatches: [{ code: 'TOTAL_AMOUNT', label: 'Tổng tiền', printed: '2500000', qr: '2100000' }] }, []), ['F5_QR_MISMATCH']));
+console.log(`PASS: ${n}/12 kiểm thử cảnh báo trục lợi`);
