@@ -117,8 +117,11 @@ def reconcile(fields, payloads, page):
 
     - OCR thiếu/không hợp lệ -> điền từ QR (recognitionSource = "QR").
     - OCR trùng QR -> đánh dấu qrVerified.
-    - OCR khác QR -> dùng giá trị QR (dữ liệu máy, chính xác từng ký tự), ghi lại giá trị chữ in
-      để nhân viên xem: hoặc OCR đọc sai, hoặc chữ in đã bị sửa.
+    - OCR khác QR ở khóa tra cứu (mã số thuế, mẫu số, ký hiệu, số, ngày, mã tra cứu) -> dùng giá trị QR
+      để tra cứu API thuế đúng hóa đơn (OCR hay đọc sai một ký tự).
+    - OCR khác QR ở tổng tiền -> GIỮ số in và ghi số trong QR: API thuế (nguồn gốc) sẽ phân xử;
+      chênh lệch là dấu hiệu chữ in bị sửa hoặc OCR đọc sai, nhân viên xem ảnh gốc.
+    - QR chỉ là đường link (trang tra cứu của bệnh viện/nhà cung cấp) -> ghi tên miền, không đổi trường nào.
     """
     report = {"found": bool(payloads), "payloads": [p[:300] for p in payloads], "fields": {}, "matched": [], "filled": [], "mismatched": []}
     qr = {}
@@ -127,6 +130,15 @@ def reconcile(fields, payloads, page):
             qr.setdefault(code, item)
     report["fields"] = {code: item["value"] for code, item in qr.items()}
     report["recognized"] = bool(qr)
+    report["links"] = []
+    for payload in payloads:
+        url = payload.strip()
+        if not re.match(r"https?://", url, re.I) and re.match(r"[\w.-]+\.[a-z]{2,}(/|$)", url, re.I):
+            url = "https://" + url
+        host = urllib.parse.urlparse(url).hostname if re.match(r"https?://", url, re.I) else None
+        if host:
+            report["links"].append({"domain": host.lower(), "url": url[:300]})
+    report["kind"] = "INVOICE_DATA" if qr else "LOOKUP_LINK" if report["links"] else "OTHER" if payloads else "NONE"
     for code, item in qr.items():
         existing = [f for f in fields if f["code"] == code]
         ocr = next((f for f in existing if f.get("value") is not None and f.get("status") != "INVALID"), None)
@@ -140,8 +152,11 @@ def reconcile(fields, payloads, page):
         elif _same(code, ocr["value"], item["value"]):
             ocr["qrVerified"] = True
             report["matched"].append(code)
+        elif code == "TOTAL_AMOUNT":
+            report["mismatched"].append({"code": code, "label": LABELS[code], "printed": ocr["value"], "qr": item["value"], "kept": "PRINTED"})
+            ocr["qrValue"] = item["value"]
         else:
-            report["mismatched"].append({"code": code, "label": LABELS[code], "printed": ocr["value"], "qr": item["value"]})
+            report["mismatched"].append({"code": code, "label": LABELS[code], "printed": ocr["value"], "qr": item["value"], "kept": "QR"})
             fields[fields.index(ocr)] = {**qr_field, "printedValue": ocr["value"], "box": ocr.get("box")}
     report["mismatchCount"] = len(report["mismatched"])
     return report

@@ -100,7 +100,13 @@ function assess(input){
  add('R4_1',paid.length?'FAIL':complete?'PASS':'UNKNOWN',paid.length?'Hóa đơn trùng với hồ sơ đã chi trả: '+paid.map(m=>m.number).join(', '):complete?'Không trùng hóa đơn của hồ sơ đã chi trả.':'Thiếu bộ bốn khóa hóa đơn; chưa thể kiểm tra trùng.',{matches:paid});
  add('R4_1_OPEN',open.length?'FAIL':complete?'PASS':'UNKNOWN',open.length?'Hóa đơn đang được xử lý tại hồ sơ khác: '+open.map(m=>m.number).join(', ')+'. Cần nhân viên kiểm tra.':complete?'Không trùng với hồ sơ khác đang xử lý.':'Chưa đủ khóa để kiểm tra trùng hồ sơ đang xử lý.',{matches:open});
  const tax=input.tax||[],bad=tax.filter(t=>['CANCELLED','REPLACED','NOT_FOUND'].includes(t.status));
- add('R4_2',bad.length?'FAIL':tax.length===invoices.length&&tax.length&&tax.every(t=>t.status==='VALID')?'PASS':'UNKNOWN',tax.length?tax.map(t=>t.message).join(' '):'Chưa xác minh được hóa đơn mô phỏng.',{source:'MOCK',results:tax});
+ // CK: API thuế trả tổng tiền gốc -> so với tổng tiền đọc trên hóa đơn (chặn chữ in bị sửa hoặc OCR đọc sai số tiền).
+ const vnd=c=>new Intl.NumberFormat('vi-VN').format(Number(c/100n))+' ₫';
+ const amountMismatch=tax.filter(t=>t.status==='VALID'&&t.official?.totalAmount!=null).map(t=>{
+  const inv=invoices.find(i=>i.DocumentFileId===t.DocumentFileId),printed=cents(inv?.TotalAmount),official=cents(t.official.totalAmount);
+  return printed!==null&&official!==null&&printed!==official?{invoiceNumber:inv.InvoiceNumber,printed:money(printed),official:money(official),text:`Hóa đơn ${inv.InvoiceNumber}: tổng tiền trên chứng từ ${vnd(printed)} khác dữ liệu cơ quan thuế ${vnd(official)}.`}:null;}).filter(Boolean);
+ add('R4_2',bad.length||amountMismatch.length?'FAIL':tax.length===invoices.length&&tax.length&&tax.every(t=>t.status==='VALID')?'PASS':'UNKNOWN',
+  [tax.length?tax.map(t=>t.message).join(' '):'Chưa xác minh được hóa đơn mô phỏng.',...amountMismatch.map(m=>m.text)].join(' '),{source:'MOCK',results:tax,amountMismatch});
  const nameResults=[];
  for(const d of docs){const v=value(d,'PATIENT_NAME',name);if(d.DocumentTypeCode===clinicalType||v||d.DocumentTypeCode==='COST_STATEMENT'&&!costs.some(o=>value(o,'PATIENT_NAME',name)))nameResults.push(compare('PATIENT_NAME','OCR:'+d.DocumentFileId,v,'CONTRACT',p.InsuredName,name));
   const id=value(d,'IDENTITY_NUMBER');if(id)nameResults.push(compare('IDENTITY_NUMBER','OCR:'+d.DocumentFileId,id,'CONTRACT',p.IdentityNumber,key));}

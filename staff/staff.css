@@ -527,3 +527,6 @@ dialog::backdrop { background: rgba(15,23,42,.38); }
 .qr-box ul { margin: 6px 0 0; padding-left: 18px; }
 .qr-box.bad { border-color: #fecaca; background: var(--bad-soft); }
 .qr-box.muted-box { border-color: var(--line); background: var(--bg-soft); }
+
+.qr-box .btn { margin-top: 8px; }
+.qr-box i { color: var(--muted); font-style: normal; font-size: 12px; }

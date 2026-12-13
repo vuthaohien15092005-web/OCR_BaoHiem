@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check backend/api.js && node --check backend/auth.js && node --check backend/claims.js && node --check api-store.js && node --check portal-bootstrap.js && node --check login/login.js && node --check app.js && node --check staff-portal.js && node --check customer/customer.js && node --check backend/staff.js && node --check staff/staff.js && node --check backend/ocr.js && node --check backend/rules.js && node --check backend/rule-logic.js && node --check backend/mock-tax.js && node --check backend/decisions.js && node --check backend/document-validation.js && node --check backend/fraud.js && node --check backend/fraud-signals.js && node --check backend/anomaly.js && node --check backend/assistant.js && node --check customer/assistant.js",
+    "check": "node --check server.js && node --check backend/api.js && node --check backend/auth.js && node --check backend/claims.js && node --check api-store.js && node --check portal-bootstrap.js && node --check login/login.js && node --check app.js && node --check staff-portal.js && node --check customer/customer.js && node --check backend/staff.js && node --check staff/staff.js && node --check backend/ocr.js && node --check backend/rules.js && node --check backend/rule-logic.js && node --check backend/mock-tax.js && node --check backend/decisions.js && node --check backend/document-validation.js && node --check backend/fraud.js && node --check backend/fraud-signals.js && node --check backend/anomaly.js && node --check backend/assistant.js && node --check customer/assistant.js && node --check backend/mock-tax.js && node --check demo-files/seed-history.js",
     "setup:db": "node backend/setup.js",
     "test:integration": "node backend/integration-test.js",
     "test:ocr:images": ".venv\\Scripts\\python.exe ocr/test_phone.py",
@@ -19,7 +19,7 @@
     "setup:ai": ".venv\\Scripts\\python.exe ocr/setup_ai.py",
     "test:ai": ".venv\\Scripts\\python.exe ocr/test_ai_reader.py",
     "test:fraud": "node backend/fraud-signals-test.js && node backend/anomaly-test.js && node backend/fraud-api-test.js",
-    "test:ck": "node backend/rules-test.js && node backend/benefit-test.js && node backend/fraud-signals-test.js && node backend/anomaly-test.js && node backend/fraud-api-test.js && node backend/assistant-test.js",
+    "test:ck": "node backend/rules-test.js && node backend/benefit-test.js && node backend/fraud-signals-test.js && node backend/anomaly-test.js && node backend/fraud-api-test.js && node backend/assistant-test.js && node backend/mock-tax-test.js",
     "sim:fraud": "node tools/fraud-simulate.js",
     "lan": "node -e \"process.env.HOST='0.0.0.0';require('./server.js')\"",
     "test:qr": ".venv\\Scripts\\python.exe ocr/test_qr.py",

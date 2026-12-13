@@ -361,14 +361,21 @@
 
  const qrLabels={SELLER_TAX_CODE:'Mã số thuế',TEMPLATE_NUMBER:'Mẫu số',SERIES:'Ký hiệu',INVOICE_NUMBER:'Số hóa đơn',INVOICE_DATE:'Ngày hóa đơn',TOTAL_AMOUNT:'Tổng tiền',LOOKUP_CODE:'Mã tra cứu'};
  function qrBox(run){
-  const qr=parseJson(run.Qr);
-  if(!qr||!qr.found)return run.DocumentTypeCode==='INVOICE'&&qr&&qr.found===false?'<div class="qr-box muted-box"><strong>Mã QR hóa đơn: không tìm thấy</strong><small>Chỉ dùng kết quả OCR. Hóa đơn điện tử thường in mã QR ở góc; khách có thể chụp lại cho rõ mã.</small></div>':'';
-  if(!qr.recognized)return '<div class="qr-box muted-box"><strong>Có mã QR nhưng không phải dữ liệu hóa đơn đọc được</strong><small>'+esc((qr.payloads||[])[0]||'')+'</small></div>';
+  const qr=parseJson(run.Qr,null);
+  if(!qr||run.DocumentTypeCode!=='INVOICE')return '';
+  if(!qr.found)return '<div class="qr-box muted-box"><strong>Mã QR hóa đơn: không tìm thấy</strong><small>Chỉ dùng kết quả OCR. Nếu là hóa đơn điện tử, có thể yêu cầu khách nộp file XML tải từ trang tra cứu để đọc chính xác.</small></div>';
+  if(!qr.recognized){
+   const link=(qr.links||[])[0];
+   if(link&&/^https?:\/\//i.test(link.url))return `<div class="qr-box muted-box"><strong>Mã QR là đường link tra cứu tới ${esc(link.domain)}</strong><small>Mã không chứa dữ liệu hóa đơn; trang có thể yêu cầu đăng nhập bằng mã hồ sơ/số điện thoại của khách. Hệ thống không tự mở. Kiểm tra tên miền trước khi mở; có thể yêu cầu khách nộp file XML hóa đơn từ trang này.</small><a class="btn small" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer nofollow">Mở ${esc(link.domain)} ↗</a></div>`;
+   return '<div class="qr-box muted-box"><strong>Có mã QR nhưng không phải dữ liệu hóa đơn</strong><small>'+esc((qr.payloads||[])[0]||'')+'</small></div>';
+  }
   const fmt=(c,v)=>c==='TOTAL_AMOUNT'?amount(v):c==='INVOICE_DATE'?date(v):v;
-  const bad=qr.mismatched||[];
+  const bad=qr.mismatched||[],keys=['SELLER_TAX_CODE','TEMPLATE_NUMBER','SERIES','INVOICE_NUMBER'];
+  const fromQr=keys.filter(k=>(qr.matched||[]).includes(k)||(qr.filled||[]).includes(k)||bad.some(m=>m.code===k));
   return `<div class="qr-box ${bad.length?'bad':''}"><strong>Mã QR hóa đơn · khớp ${qr.matched.length} trường${qr.filled.length?' · bổ sung '+qr.filled.length+' trường OCR thiếu':''}${bad.length?' · lệch '+bad.length+' trường':''}</strong>`+
-   (bad.length?'<ul>'+bad.map(m=>`<li><b>${esc(m.label)}</b>: chữ in ${esc(fmt(m.code,m.printed))} · trong mã QR ${esc(fmt(m.code,m.qr))}</li>`).join('')+'</ul><small>Hệ thống dùng giá trị trong mã QR. Chữ in khác mã: OCR đọc sai hoặc chứng từ đã bị sửa, cần xem ảnh gốc.</small>':
-   `<small>${Object.entries(qr.fields||{}).map(([c,v])=>esc(qrLabels[c]||c)+': '+esc(fmt(c,v))).join(' · ')}</small>`)+'</div>';
+   (bad.length?'<ul>'+bad.map(m=>`<li><b>${esc(m.label)}</b>: chữ in ${esc(fmt(m.code,m.printed))} · trong mã QR ${esc(fmt(m.code,m.qr))} · <i>${m.kept==='PRINTED'?'giữ số in, API thuế đối chiếu (Rule 4.2)':'dùng giá trị QR'}</i></li>`).join('')+'</ul><small>Chữ in khác mã: OCR đọc sai hoặc chứng từ đã bị sửa, cần xem ảnh gốc.</small>':
+   `<small>${Object.entries(qr.fields||{}).map(([c,v])=>esc(qrLabels[c]||c)+': '+esc(fmt(c,v))).join(' · ')}</small>`)+
+   (fromQr.length===4?'<small>Bốn khóa tra cứu API thuế (mã số thuế, mẫu số, ký hiệu, số hóa đơn) lấy từ mã QR, không phụ thuộc OCR.</small>':'')+'</div>';
  }
  function aiBox(run){
   const ai=parseJson(run.Ai);

@@ -96,6 +96,12 @@ check(outcome(result(keptOld('COST_STATEMENT')),'R4_3_AMOUNT')==='PASS','Superse
 check(outcome(result(keptOld('INVOICE')),'R4_3_AMOUNT')==='PASS','Superseded invoice is not summed again');
 check(result(keptOld('INVOICE')).invoices.length===1,'Superseded invoice gets no invoice snapshot');
 check(outcome(result(x=>{keptOld('COST_STATEMENT')(x);x.docs.find(d=>d.Superseded).StatusCode='FAILED';}),'R4_3_QUALITY')==='PASS','Unreadable replaced file no longer blocks');
+// CK: API thuế trả tổng tiền gốc
+const taxAmount=(total,status='VALID')=>x=>{x.tax=[{status,message:'Mô phỏng',DocumentFileId:1,official:{totalAmount:total,sellerName:null}}];};
+check(outcome(result(taxAmount('2500000')),'R4_2')==='PASS','Tax total equal to printed total passes');
+check(outcome(result(taxAmount('2100000')),'R4_2')==='FAIL'&&/2\.100\.000/.test(result(taxAmount('2100000')).checks.find(c=>c.code==='R4_2').details),'Printed total differs from tax authority total');
+check(result(taxAmount('2100000')).route==='MANUAL_REVIEW','Tax amount mismatch goes to manual review, not rejection');
+check(outcome(result(x=>{x.tax=[{status:'VALID',message:'Mô phỏng',DocumentFileId:1,official:null}];}),'R4_2')==='PASS','No tax amount keeps status-only check');
 // CK: hợp đồng tạm ngưng/ngoài thời hạn → từ chối ngay cả khi ảnh chứng từ mờ (không bắt khách chụp lại vô ích)
 const blurred=x=>{x.docs.forEach(d=>{d.StatusCode='FAILED';d.fields=[];});};
 check(result(x=>{x.policy.StatusAtEvent='SUSPENDED';blurred(x);}).route==='AUTO_REJECTED','Suspended policy with unreadable images still routes to rejection');

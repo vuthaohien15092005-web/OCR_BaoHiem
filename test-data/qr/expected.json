@@ -1,5 +1,5 @@
 {
  "hoa-don-qr-khop.png": "MST=MST-DEMO-001|KHMSHDon=DEMO-01|KHHDon=DEMO/26E|SHDon=00010001|NLap=2026-10-15|TgTTTBSo=2500000|MCCQT=TRA-CUU-DEMO-00010001",
  "hoa-don-qr-dien-thoai.jpg": "https://hoadon.example.vn/tra-cuu?MST=MST-DEMO-001&KHMSHDon=DEMO-01&KHHDon=DEMO/26E&SHDon=00010001&NLap=2026-10-15&TgTTTBSo=2500000&MCCQT=TRA-CUU-DEMO-00010001",
- "hoa-don-qr-lech-tong-tien.png": "{\"MST\": \"MST-DEMO-001\", \"KHMSHDon\": \"DEMO-01\", \"KHHDon\": \"DEMO/26E\", \"SHDon\": \"00010001\", \"NLap\": \"2026-10-15\", \"TgTTTBSo\": \"2100000\", \"MCCQT\": \"TRA-CUU-DEMO-00010001\"}"
+ "hoa-don-qr-lech-tong-tien.png": "{\"MST\": \"MST-DEMO-001\", \"KHMSHDon\": \"DEMO-01\", \"KHHDon\": \"DEMO/26E\", \"SHDon\": \"00010006\", \"NLap\": \"2026-10-15\", \"TgTTTBSo\": \"2100000\", \"MCCQT\": \"TRA-CUU-DEMO-00010006\"}"
 }

@@ -31,13 +31,18 @@ f = fields(); r = q.reconcile(f, ["TgTTTBSo=2500000|SHDon=00010001"], 1)
 check(r["matched"] == ["TOTAL_AMOUNT"] and f[0].get("qrVerified"), "trùng QR -> xác nhận trường OCR")
 check(r["filled"] == ["INVOICE_NUMBER"] and f[1]["value"] == "00010001" and f[1]["recognitionSource"] == "QR", "OCR thiếu -> điền từ QR")
 f = fields(); r = q.reconcile(f, ["TgTTTBSo=2100000"], 1)
-check(r["mismatchCount"] == 1 and f[0]["value"] == "2100000" and f[0]["printedValue"] == "2500000", "chữ in khác QR -> dùng QR, giữ giá trị in để nhân viên xem")
+check(r["mismatchCount"] == 1 and f[0]["value"] == "2500000" and f[0]["qrValue"] == "2100000", "tổng tiền in khác QR -> giữ số in, ghi số QR để API thuế phân xử")
+f = [{"code": "INVOICE_NUMBER", "value": "00010007", "status": "READ", "box": None}]; r = q.reconcile(f, ["SHDon=00010001"], 1)
+check(f[0]["value"] == "00010001" and f[0]["printedValue"] == "00010007" and r["mismatched"][0]["kept"] == "QR", "số hóa đơn OCR khác QR -> dùng QR để tra cứu thuế đúng hóa đơn")
+r = q.reconcile(fields(), ["https://hd.hmuh.vn/tra-cuu?ma=AB12"], 1)
+check(r["kind"] == "LOOKUP_LINK" and r["links"][0]["domain"] == "hd.hmuh.vn" and not r["recognized"], "QR chỉ là link tra cứu -> ghi tên miền")
+check(q.reconcile(fields(), ["hd.hmuh.vn"], 1)["links"][0]["domain"] == "hd.hmuh.vn", "link không có https:// vẫn nhận ra tên miền")
 f = fields(); r = q.reconcile(f, ["hello world"], 1)
 check(r["found"] and not r["recognized"] and f == fields(), "QR không phải hóa đơn -> không đổi gì")
 
 data = Path(__file__).resolve().parent.parent / "test-data" / "qr"
 if (data / "hoa-don-qr-khop.png").exists():
-    for name, code, want in [("hoa-don-qr-khop.png", "SERIES", "DEMO/26E"), ("hoa-don-qr-dien-thoai.jpg", "INVOICE_NUMBER", "00010001"), ("hoa-don-qr-lech-tong-tien.png", "TOTAL_AMOUNT", "2100000")]:
+    for name, code, want in [("hoa-don-qr-khop.png", "SERIES", "DEMO/26E"), ("hoa-don-qr-dien-thoai.jpg", "INVOICE_NUMBER", "00010001"), ("hoa-don-qr-lech-tong-tien.png", "INVOICE_NUMBER", "00010006")]:
         payloads = q.decode(np.array(Image.open(data / name).convert("RGB")))
         got = {k: v["value"] for p in payloads for k, v in q.parse(p).items()}
         check(got.get(code) == want, f"giải mã ảnh {name}")

@@ -13,7 +13,7 @@ const heldOut=[
  ['MISSING_DOCS','mình phải bổ sung giấy tờ nào'],['MISSING_DOCS','thieu chung tu gi vay'],['MISSING_DOCS','sao bắt tôi nộp lại'],['MISSING_DOCS','cần gửi thêm gì nữa không'],['MISSING_DOCS','nhan vien yeu cau bo sung gi vay'],
  ['PAYMENT','khi nào được trả tiền'],['PAYMENT','tien boi thuong da ve chua'],['PAYMENT','tôi được chi trả bao nhiêu'],['PAYMENT','đợt 2 bao giờ chuyển'],['PAYMENT','chuyển tiền vào tài khoản nào vậy'],['PAYMENT','con bao nhieu tien chua nhan'],
  ['REJECT_REASON','vi sao ho so bi tu choi'],['REJECT_REASON','lý do không duyệt hồ sơ là gì'],['REJECT_REASON','bị từ chối bồi thường phải làm sao'],['REJECT_REASON','tại sao không được bồi thường'],
- ['REQUIRED_DOCS','nộp hồ sơ ngoại trú cần giấy gì'],['REQUIRED_DOCS','can nhung chung tu nao de yeu cau boi thuong'],['REQUIRED_DOCS','nằm viện thì chuẩn bị giấy tờ gì'],['REQUIRED_DOCS','có nộp được hóa đơn xml không'],
+ ['REQUIRED_DOCS','nộp hồ sơ ngoại trú cần giấy gì'],['REQUIRED_DOCS','can nhung chung tu nao de yeu cau boi thuong'],['REQUIRED_DOCS','nằm viện thì chuẩn bị giấy tờ gì'],['XML_INVOICE','có nộp được hóa đơn xml không'],
  ['WAITING_PERIOD','mới tham gia bảo hiểm 10 ngày có được bồi thường không'],['WAITING_PERIOD','thoi gian cho bao lau'],['WAITING_PERIOD','bệnh đặc biệt thì chờ mấy ngày'],
  ['PHOTO_TIPS','ảnh của tôi bị báo mờ'],['PHOTO_TIPS','chup chung tu the nao cho ro'],['PHOTO_TIPS','file pdf được không'],['PHOTO_TIPS','tải ảnh lên bị lỗi quá tối'],
  ['HUMAN','cho tôi gặp nhân viên'],['HUMAN','so tong dai la bao nhieu'],['HUMAN','muốn nói chuyện với người tư vấn'],

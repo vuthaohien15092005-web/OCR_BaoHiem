@@ -14,6 +14,24 @@ Trong mỗi bộ: `1_hoa-don.png` (hóa đơn), `2_bang-ke.png` (bảng kê chi 
 
 Thông tin khai trên form (tài khoản khách hàng `demo.customer.a`): hợp đồng HD-DEMO-001, người được bảo hiểm Nguyễn Văn An, Ngoại trú, ngày khám 15/10/2026, cơ sở y tế "CƠ SỞ Y TẾ MÔ PHỎNG OCR DEMO", Hà Nội, chẩn đoán "Viêm họng cấp", người nhận Nguyễn Văn An, ngân hàng "Ngân hàng mô phỏng", tài khoản 001234567890.
 
+## Danh mục hồ sơ lịch sử cho Bảng điều hành và cảnh báo trục lợi (nhánh CK-AI-Demo)
+
+Mô hình học máy cần tối thiểu 30 hồ sơ. Chạy một lần: `node demo-files/seed-history.js` (xem trước, không cần CSDL: `--plan`; xóa: `--reset`).
+
+- Tạo 49 hồ sơ `CLM-SEED-0001…0049` (01–12/2026, 6 cơ sở y tế) thuộc tài khoản khóa `seed.portfolio`, nên không hiện ở tài khoản `demo.customer.a/b`. Không có chứng từ/OCR.
+- 43 hồ sơ bình thường đã chi trả hoặc từ chối (nằm ở Lịch sử, không vào hàng đợi). 4 hồ sơ gài sẵn ở trạng thái Chờ thẩm định:
+
+| Hồ sơ | Dấu hiệu |
+|---|---|
+| CLM-SEED-0039 | F1: một tài khoản nhận tiền cho 3 người (kèm F2, học máy) |
+| CLM-SEED-0042 | F4: 3 hồ sơ của một người trong 25 ngày |
+| CLM-SEED-0048 | F2: phòng khám mới phát sinh 6 hồ sơ trong 3 tuần (kèm học máy) |
+| CLM-SEED-0049 | Chỉ học máy bắt: khai 24,5 triệu, gấp ~25 lần mức thường |
+
+- Cảnh báo F5 (chữ in khác mã QR) xuất hiện khi nộp hồ sơ thật với `test-data/qr/hoa-don-qr-lech-tong-tien.png`.
+- Lưu ý: các hồ sơ demo thật cùng người, cùng ngày khám 15/10/2026; nộp từ hồ sơ thứ 3 trở đi sẽ có cảnh báo F4 (đúng với luật).
+- `--reset` chỉ xóa được khi chưa ai thao tác (OCR, đối chiếu, quyết định) trên hồ sơ CLM-SEED-*.
+
 ## Kịch bản demo
 
 1. **Chi trả trọn gói:** khách gửi bộ hợp lệ (file 1–3) → nhân viên `demo.staff` kiểm tra dòng chi phí, chi trả đợt 1 → hồ sơ "Đã chi trả".

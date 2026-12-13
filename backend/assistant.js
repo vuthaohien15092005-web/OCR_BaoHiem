@@ -13,7 +13,7 @@ function features(text){
  return out;
 }
 
-// Mỗi ý định: câu mẫu để huấn luyện. Câu kiểm thử nằm riêng trong assistant-test.js (không trùng).
+// Mỗi ý định: câu mẫu để huấn luyện (11 ý định). Câu kiểm thử nằm riêng trong assistant-test.js (không trùng).
 const INTENTS={
  GREETING:['xin chào','chào bạn','chào trợ lý','hello','hi bạn','alo có ai không','chào buổi sáng'],
  THANKS:['cảm ơn','cảm ơn bạn nhiều','ok cảm ơn','thanks','cám ơn nhé','được rồi cảm ơn'],
@@ -24,6 +24,7 @@ const INTENTS={
  REQUIRED_DOCS:['cần chuẩn bị giấy tờ gì để nộp hồ sơ','nộp yêu cầu bồi thường cần những gì','khám ngoại trú cần chứng từ gì','nằm viện nội trú cần giấy tờ gì','hóa đơn điện tử file xml có được không','cần những loại chứng từ nào','hồ sơ gồm những gì'],
  WAITING_PERIOD:['thời gian chờ là bao lâu','mới mua bảo hiểm có được bồi thường không','bao lâu sau khi tham gia thì được chi trả','bệnh đặc biệt phải chờ bao lâu','vừa ký hợp đồng đi khám có được trả không','thời gian chờ bệnh thông thường'],
  PHOTO_TIPS:['chụp ảnh thế nào cho rõ','ảnh bị mờ phải làm sao','hệ thống báo ảnh mờ','ảnh của mình bị báo quá mờ','ảnh chứng từ bị báo mờ','chụp hóa đơn như thế nào','gửi file pdf có được không','dung lượng file tối đa bao nhiêu','ảnh tối quá không tải lên được','định dạng ảnh nào được chấp nhận'],
+ XML_INVOICE:['file xml hóa đơn tải ở đâu','làm sao lấy file xml hóa đơn điện tử','quét mã qr trên hóa đơn ra trang đăng nhập','hóa đơn điện tử tải về thế nào','mã qr bắt đăng nhập mã hồ sơ','có nên nộp file xml không','tra cứu hóa đơn điện tử của bệnh viện ở đâu'],
  HUMAN:['tôi muốn gặp nhân viên','số điện thoại tổng đài','số tổng đài hỗ trợ là gì','số tổng đài gọi là số mấy','liên hệ với ai','nói chuyện với người thật','gọi cho nhân viên hỗ trợ','cần người tư vấn trực tiếp'],
 };
 
@@ -43,7 +44,7 @@ function classify(text){
  for(const e of MODEL.examples)(by[e.intent]||=[]).push(cosine(v,e.v));
  const ranked=Object.entries(by).map(([intent,s])=>{s.sort((a,b)=>b-a);return {intent,score:(s[0]+(s[1]??s[0]))/2};}).sort((a,b)=>b.score-a.score);
  const top=ranked[0];
- return {intent:top.score>=.2&&top.score-ranked[1].score>=.025?top.intent:'UNKNOWN',score:Math.round(top.score*1000)/1000,ranked:ranked.slice(0,3)};
+ return {intent:top.score>=.2&&top.score-ranked[1].score>=.03?top.intent:'UNKNOWN',score:Math.round(top.score*1000)/1000,ranked:ranked.slice(0,3)};
 }
 
 const money=v=>v==null?'chưa xác định':new Intl.NumberFormat('vi-VN').format(Number(v))+' ₫';
@@ -116,6 +117,7 @@ function answer(message,claims){
   }
   case 'WAITING_PERIOD':return out('Theo quy tắc của hợp đồng mẫu: bệnh thông thường chờ 30 ngày, bệnh đặc biệt chờ 365 ngày, tính từ ngày bắt đầu bảo hiểm. Hệ thống tự kiểm tra theo mã bệnh ICD-10 trên chứng từ; hợp đồng thật có thể quy định khác.');
   case 'PHOTO_TIPS':return out('Đặt chứng từ trên nền tối, đủ sáng, chụp thẳng và lấy trọn 4 góc; giữ máy cố định, chạm vào màn hình để lấy nét. Hệ thống kiểm tra độ nét ngay khi chọn ảnh: ảnh quá mờ sẽ bị chặn để bạn chụp lại. Nhận JPG, PNG, HEIC, PDF (tối đa 10 trang), tối đa 20 MB mỗi tệp; hóa đơn điện tử có thể gửi file XML.');
+  case 'XML_INVOICE':return out('Nhiều bệnh viện in mã QR dẫn tới trang tra cứu hóa đơn điện tử (ví dụ trang yêu cầu nhập mã hồ sơ hoặc số điện thoại in trên phiếu). Bạn đăng nhập trang đó, tải file XML của hóa đơn rồi nộp vào mục "Hóa đơn tài chính" (có thể nộp kèm ảnh chụp). File XML được hệ thống đọc chính xác từng chữ số, nên hồ sơ ít bị yêu cầu bổ sung hơn ảnh chụp.');
   case 'HUMAN':return out('Mình là trợ lý tự động và chỉ đọc được hồ sơ của bạn. Để trao đổi với nhân viên, bạn liên hệ công ty bảo hiểm theo số tổng đài ghi trên hợp đồng; khi gửi bổ sung, bạn có thể ghi chú để nhân viên thẩm định đọc.');
   default:{
    const guess=ranked[0];

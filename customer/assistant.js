@@ -22,7 +22,7 @@
  async function send(text){
   text=String(text||'').trim();if(!text||busy)return;
   history.push({who:'me',text});busy=true;render();
-  try{const r=await ask(text);history.push({who:'bot',text:r.reply,suggestions:r.suggestions,meta:r.intent==='UNKNOWN'?'':'Hiểu là: '+({GREETING:'chào hỏi',THANKS:'cảm ơn',STATUS:'tình trạng hồ sơ',MISSING_DOCS:'chứng từ cần bổ sung',PAYMENT:'chi trả',REJECT_REASON:'lý do từ chối',REQUIRED_DOCS:'giấy tờ cần chuẩn bị',WAITING_PERIOD:'thời gian chờ',PHOTO_TIPS:'cách chụp chứng từ',HUMAN:'liên hệ nhân viên'})[r.intent]+' · độ tin cậy '+Math.round(r.confidence*100)+'%'});}
+  try{const r=await ask(text);history.push({who:'bot',text:r.reply,suggestions:r.suggestions,meta:r.intent==='UNKNOWN'?'':'Hiểu là: '+({GREETING:'chào hỏi',THANKS:'cảm ơn',STATUS:'tình trạng hồ sơ',MISSING_DOCS:'chứng từ cần bổ sung',PAYMENT:'chi trả',REJECT_REASON:'lý do từ chối',REQUIRED_DOCS:'giấy tờ cần chuẩn bị',WAITING_PERIOD:'thời gian chờ',PHOTO_TIPS:'cách chụp chứng từ',HUMAN:'liên hệ nhân viên',XML_INVOICE:'hóa đơn điện tử XML'})[r.intent]+' · độ tin cậy '+Math.round(r.confidence*100)+'%'});}
   catch(e){history.push({who:'bot',text:e.message});}
   finally{busy=false;render();}
  }

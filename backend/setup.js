@@ -10,7 +10,7 @@ async function main(){
  const [[db]]=await query('SELECT DB_ID(@name) id',{name:database},'master');
  if(!db?.id)await query('CREATE DATABASE ['+database+']',{},'master');
  const [[existing]]=await query("SELECT OBJECT_ID('ins.AppUser') id");
- const upgrades=['03_workflow.sql','09_portal_backend.sql','10_ocr_jobs.sql','11_rules_engine.sql','12_rules_j02.sql','13_split_date_rules.sql','14_document_completeness.sql','15_benefits_tranches.sql'];
+ const upgrades=['03_workflow.sql','09_portal_backend.sql','10_ocr_jobs.sql','11_rules_engine.sql','12_rules_j02.sql','13_split_date_rules.sql','14_document_completeness.sql','15_benefits_tranches.sql','16_tax_invoice_details.sql'];
  const scripts=existing?.id?upgrades:['01_schema.sql','02_seed.sql','07_seed_contracts.sql',...upgrades];
  for(const name of scripts){
   const source=(await fs.readFile(path.join(__dirname,'../database-design',name),'utf8')).replace(/^\uFEFF/,'');
