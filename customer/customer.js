@@ -85,7 +85,26 @@
   return {sharpness:Math.round(n?m2/n:0),brightness:Math.round(sum/(w*h))};
  }
  async function validateFile(file,type){const ext=file.name.split('.').pop().toLowerCase();if(!['jpg','jpeg','png','heic','heif','pdf',...(type==='INVOICE'?['xml']:[])].includes(ext))throw Error('Định dạng không được hỗ trợ cho '+DOCS[type].title+'.');if(!file.size||file.size>20*1024*1024)throw Error('Tệp phải có nội dung và không quá 20 MB.');if(['jpg','jpeg','png'].includes(ext)){let img,q;try{img=await createImageBitmap(file);q=imageQuality(img);}catch{throw Error('Không đọc được ảnh. Vui lòng chọn lại ảnh JPG/PNG hợp lệ.');}finally{img?.close();}if(q.sharpness<25)throw Error(`Ảnh “${file.name}” quá mờ (độ nét ${q.sharpness}) nên hệ thống không đọc được. Giữ máy cố định, chạm để lấy nét rồi chụp lại.`);if(q.sharpness<120||q.brightness<60)toast(`Ảnh “${file.name}” ${q.sharpness<120?'hơi mờ':'hơi tối'}: vẫn được lưu, nhưng nên chụp lại ${q.brightness<60?'ở nơi đủ sáng':'rõ nét hơn'} để tránh phải bổ sung.`);}if(ext==='pdf'&&!(await file.slice(0,5).text()).startsWith('%PDF-'))throw Error('Tệp PDF không hợp lệ.');if(ext==='xml'){const text=await file.text();if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error('XML có khai báo không được hỗ trợ.');if(new DOMParser().parseFromString(text,'application/xml').querySelector('parsererror'))throw Error('Không đọc được nội dung XML.');}return ext;}
- async function acceptFiles(incoming,type,previous=null){if(uploading||submitting)return;const list=[...incoming];if(!list.length)return;if(files.filter(f=>f.category===type).length+list.length-(previous?1:0)>5){toast('Mỗi loại chứng từ hỗ trợ tối đa 5 tệp.');return;}uploading=true;renderUpload();let added=0,uploadFailed=false;try{for(const f of list){await validateFile(f,type);
+ // Ảnh điện thoại 48–200 MP (10–20 MB) tải qua mạng rất lâu, trong khi máy chủ OCR cũng thu ảnh về cạnh dài 3.600 px.
+ // Thu nhỏ ngay trên máy về đúng mức đó nên kết quả OCR không đổi mà dung lượng tải lên giảm nhiều lần.
+ // Dùng thẻ <img> để trình duyệt tự xoay ảnh theo EXIF trước khi vẽ.
+ async function shrinkPhoto(file){
+  const ext=file.name.split('.').pop().toLowerCase(),MAX=3600;
+  if(!['jpg','jpeg','png'].includes(ext)||file.size<1.5*1024*1024)return file;
+  const url=URL.createObjectURL(file);
+  try{
+   const img=new Image();img.decoding='async';img.src=url;await img.decode();
+   const w=img.naturalWidth,h=img.naturalHeight,scale=MAX/Math.max(w,h);
+   if(!(scale<1))return file;
+   const canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.92));
+   if(!blob||blob.size>=file.size)return file;
+   return new File([blob],file.name.replace(/\.(png|jpe?g)$/i,'')+'.jpg',{type:'image/jpeg',lastModified:file.lastModified});
+  }catch{return file;}
+  finally{URL.revokeObjectURL(url);}
+ }
+ async function acceptFiles(incoming,type,previous=null){if(uploading||submitting)return;const list=[...incoming];if(!list.length)return;if(files.filter(f=>f.category===type).length+list.length-(previous?1:0)>5){toast('Mỗi loại chứng từ hỗ trợ tối đa 5 tệp.');return;}uploading=true;renderUpload();let added=0,uploadFailed=false;try{for(const raw of list){await validateFile(raw,type);const f=await shrinkPhoto(raw);
 // crypto.subtle chỉ có trên HTTPS/localhost: qua mạng LAN bỏ bước so trùng phía trình duyệt, máy chủ vẫn kiểm tra trùng hóa đơn.
 const hash=async blob=>crypto.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join(''):null;
 const digest=await hash(f);

@@ -1,4 +1,4 @@
-param([switch]$Session)
+param([switch]$Session,[switch]$Pool)
 $ErrorActionPreference='Stop'
 [Console]::InputEncoding=New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
@@ -35,6 +35,24 @@ function Invoke-Query($inputData) {
  $command.Dispose()
  $result=@{sets=@($sets.ToArray())} | ConvertTo-Json -Depth 30 -Compress
  [Console]::WriteLine($result)
+}
+if($Pool){
+ # Long-lived worker: one JSON request per line, one JSON reply per line.
+ # Each request gets its own (ADO.NET-pooled) connection, so session state never leaks between requests.
+ while($null -ne ($line=[Console]::In.ReadLine())){
+  if($line.Trim() -eq ''){continue}
+  try{
+   $inputData=$line | ConvertFrom-Json
+   $connection=New-Object System.Data.SqlClient.SqlConnection $env:CLAIMDESK_SQL
+   $connection.Open()
+   Invoke-Query $inputData
+  }catch{
+   [Console]::WriteLine((@{error=[string]$_.Exception.Message} | ConvertTo-Json -Compress))
+  }finally{
+   if($null -ne $connection){$connection.Dispose();$connection=$null}
+  }
+ }
+ exit 0
 }
 try {
  $connection=New-Object System.Data.SqlClient.SqlConnection $env:CLAIMDESK_SQL

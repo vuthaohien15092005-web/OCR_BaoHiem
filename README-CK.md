@@ -135,3 +135,8 @@ node tools\eval\route_eval.js . tools\eval\out
 - Sửa: `ocr/worker.py` (gọi lượt AI, chế độ thường trú `--serve`), `backend/ocr.js` (tiến trình thường trú, trạng thái AI), `backend/rule-logic.js` (S05), `backend/staff.js`, `backend/api.js`, `staff/staff.js`, `staff/staff.css`, `index.html` (menu Bảng điều hành), `customer/customer.js`, `customer/customer.css`, `customer/index.html`, `server.js`, `api-store.js`, `package.json`, `backend/rules-test.js`.
 - CSDL: thêm bảng `ins.MockTaxInvoiceDetail` (script `16_tax_invoice_details.sql`, `npm run setup:db` tự chạy). Không đổi bảng cũ.
 - Dữ liệu demo: `demo-files/seed-history.js` (mới), `demo-files/seed-demo.js` (thêm tổng tiền gốc).
+
+## Tăng tốc web (13/12/2026)
+- **Kết nối SQL thường trú:** trước đây mỗi truy vấn mở một tiến trình `powershell.exe` mới (0,5–1 giây/lần), mỗi thao tác trên web cần ít nhất 2 truy vấn và bộ OCR còn tự truy vấn 2 giây một lần. Nay `backend/db.js` giữ sẵn tối đa 6 tiến trình PowerShell (chế độ `sql.ps1 -Pool`), mỗi truy vấn vẫn dùng kết nối riêng nên không ảnh hưởng giao dịch. Biến môi trường: `SQL_POOL=0` quay lại cách cũ, `SQL_POOL=10` tăng số tiến trình.
+- **Tệp tĩnh:** JS/CSS/HTML được nén gzip và trình duyệt giữ bản đã tải (ETag, trả 304), staff.js từ 76 KB còn 24 KB.
+- **Ảnh điện thoại:** ảnh lớn hơn 3.600 px được thu nhỏ trên máy khách hàng trước khi tải lên (máy chủ OCR cũng thu về 3.600 px), kết quả OCR không đổi.
