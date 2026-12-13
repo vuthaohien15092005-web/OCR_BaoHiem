@@ -10,8 +10,7 @@ const files=[],numbers=[],sessions=[];let checks=0;
 function check(v,msg){assert.ok(v,msg);checks++;}
 async function json(url,data,cookie){const r=await fetch(base+url,{method:'POST',headers:{...origin,'Content-Type':'application/json',Cookie:cookie||''},body:JSON.stringify(data)});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
 async function run(){
- const lines=(await fs.readFile(path.join(__dirname,'../.local-accounts.txt'),'utf8')).trim().split(/\r?\n/);
- const password=user=>lines.find(l=>l.startsWith(user+' : '))?.split(' : ')[1];
+ const password=()=>process.env.DEMO_PASSWORD||'123456';
  let r=await fetch(base+'/api/bootstrap');check(r.status===401,'anonymous blocked');
  r=await json('/api/login',{username:'demo.customer.a',password:'wrong-password'});check(r.status===401,'incorrect password blocked');
  r=await json('/api/login',{username:'demo.customer.a',password:password('demo.customer.a')});check(r.status===200,'customer A login');const a=r.cookie;sessions.push(a);

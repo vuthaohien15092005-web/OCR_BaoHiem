@@ -21,14 +21,14 @@ Yêu cầu: Git, Node.js 22+, Python 3.12 64-bit, Windows PowerShell và SQL Ser
 4. Cài thư viện Python: `.venv\Scripts\python.exe -m pip install --only-binary=:all: -r ocr/requirements.txt`.
 5. Tải mô hình: `.venv\Scripts\python.exe ocr/setup_models.py`.
 6. Tạo database, áp dụng migration và dữ liệu mẫu: `node backend/setup.js`.
-7. Xem tài khoản khởi tạo tại .local-accounts.txt trên máy của bạn.
+7. Tài khoản demo: `demo.customer.a`, `demo.customer.b` (khách) và `demo.staff` (nhân viên), mật khẩu chung `123456`. Đây là bản demo, không dùng cho hệ thống thật.
 8. Đăng ký hóa đơn demo: `node demo-files/seed-demo.js`.
 9. Chạy `node server.js`, rồi mở http://127.0.0.1:4173/login/.
 
 ## Demo nhanh
 
 - Trang: `/login/` (đăng nhập), `/customer/#new` (gửi hồ sơ), `/customer/#history` (hồ sơ của tôi), `/staff/` (hàng đợi nhân viên).
-- Tài khoản: `demo.customer.a` (khách), `demo.staff` (nhân viên); mật khẩu do `setup.js` tạo trong `.local-accounts.txt` trên máy của bạn.
+- Tài khoản: `demo.customer.a` (khách), `demo.staff` (nhân viên); mật khẩu `123456`.
 - Chứng từ và 5 kịch bản demo: [demo-files/README.md](demo-files/README.md). OCR mất khoảng 1 phút mỗi hồ sơ.
 
 Backend sử dụng các module Node.js có sẵn; không cần cài package Node bổ sung. SQL Server phải đang chạy và tài khoản Windows hiện tại có quyền tạo/truy cập database. Không chạy lại 01_schema.sql trên database đã có bảng.

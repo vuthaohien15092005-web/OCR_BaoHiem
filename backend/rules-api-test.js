@@ -4,8 +4,7 @@ const base='http://127.0.0.1:'+(process.env.PORT||4173),cookies=[];let count=0;
 const check=(v,label)=>{assert.ok(v,label);count++;};
 async function post(url,data,cookie,origin=base){const r=await fetch(base+url,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie||''},body:JSON.stringify(data)});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
 async function run(){
- const lines=(await fs.readFile('.local-accounts.txt','utf8')).split(/\r?\n/);
- async function login(username){const password=lines.find(l=>l.startsWith(username+' : ')).split(' : ')[1];const r=await post('/api/login',{username,password});check(r.status===200,'Login '+username);cookies.push(r.cookie);return r.cookie;}
+ async function login(username){const password=process.env.DEMO_PASSWORD||'123456';const r=await post('/api/login',{username,password});check(r.status===200,'Login '+username);cookies.push(r.cookie);return r.cookie;}
  const staff=await login('demo.staff'),customer=await login('demo.customer.a');
  check((await post('/api/mock-tax/verify',{})).status===401,'Anonymous blocked');
  check((await post('/api/mock-tax/verify',{},customer)).status===403,'Customer blocked');

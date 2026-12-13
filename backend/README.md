@@ -11,7 +11,7 @@ Không cần npm install: backend dùng thư viện Node và .NET có sẵn trê
 1. Sao chép .env.example thành .env nếu chưa có.
 2. Chỉnh SQL_SERVER, SQL_DATABASE cho máy của nhóm.
 3. Chạy node backend/setup.js một lần để tạo schema/dữ liệu mẫu nếu database mới, hoặc áp dụng migration 09 nếu đã có schema.
-4. Mở .local-accounts.txt để lấy mật khẩu khởi tạo.
+4. Đăng nhập bằng tài khoản demo, mật khẩu chung `123456`.
 5. Chạy node server.js và mở http://127.0.0.1:4173/login/.
 
 Kết nối dùng Windows Authentication của tiến trình backend, qua System.Data.SqlClient trong backend/sql.ps1.
@@ -25,7 +25,7 @@ Không cấu hình database ứng dụng là master.
 - demo.customer.b: Lê Ngọc Linh, hợp đồng HD-DEMO-008.
 - demo.staff: Nhân viên Demo, xem hồ sơ, chứng từ, nhật ký và gửi yêu cầu bổ sung.
 
-Mật khẩu được sinh ngẫu nhiên khi chạy setup và lưu trong .local-accounts.txt trên máy quản trị.
+Bản demo dùng chung mật khẩu `123456` cho mọi tài khoản demo (đổi bằng biến môi trường DEMO_PASSWORD khi chạy setup).
 SQL Server chỉ lưu chuỗi băm scrypt có salt. Setup chạy lại không đổi mật khẩu đã có.
 Tệp mật khẩu và .env nằm trong .gitignore. Không chia sẻ cả tệp tài khoản cho người không có thẩm quyền.
 Đăng xuất hủy phiên trên server; phiên có hạn 8 giờ. Cookie HttpOnly và SameSite=Strict.
@@ -60,7 +60,7 @@ Không mở cổng SQL trực tiếp ra Internet.
 
 node backend/integration-test.js chạy kiểm thử tích hợp với tài khoản và chứng từ mẫu trên máy này.
 Script tạo hồ sơ thử riêng rồi xóa đúng các hồ sơ/tệp nó tạo; không xóa hồ sơ khác.
-Script cần .local-accounts.txt và bộ ảnh trong test-data/chung-tu-ngoai-tru.
+Script cần bộ ảnh trong test-data/chung-tu-ngoai-tru.
 Các kiểm tra gồm đăng nhập, phân quyền hai khách hàng, quyền nhân viên, tải tệp, ngày và chứng từ bắt buộc,
 lưu SQL, giữ số 0 đầu tài khoản, idempotency, chặn nguồn khác và hủy phiên.
 

@@ -6,7 +6,7 @@ let staffCookie,customerCookie,count=0;
 const check=(v,label)=>{assert.ok(v,label);count++;};
 async function post(url,data,cookie){const r=await fetch(base+url,{method:'POST',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie||''},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};}
 async function login(username){
- const text=await fs.readFile('.local-accounts.txt','utf8'),password=text.split(/\r?\n/).find(l=>l.startsWith(username+' : ')).split(' : ')[1];
+ const password=process.env.DEMO_PASSWORD||'123456';
  const r=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username,password})});check(r.status===200,'login '+username);const cookie=r.headers.get('set-cookie').split(';')[0];cookies.push(cookie);return cookie;
 }
 async function fixture(num,status='VALID',inactive=false,run=true,icd='J02.9'){

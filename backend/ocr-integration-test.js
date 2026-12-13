@@ -7,8 +7,7 @@ const check=(value,label)=>{assert.ok(value,label);count++;};
 async function post(url,data,cookie){const r=await fetch(base+url,{method:'POST',headers:{...origin,'Content-Type':'application/json',Cookie:cookie||''},body:JSON.stringify(data)});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
 async function get(url,cookie){const r=await fetch(base+url,{headers:{Cookie:cookie}});return {status:r.status,body:await r.json()};}
 async function login(username){
- const lines=(await fs.readFile(path.join(__dirname,'../.local-accounts.txt'),'utf8')).split(/\r?\n/);
- const password=lines.find(v=>v.startsWith(username+' : ')).split(' : ')[1];
+ const password=process.env.DEMO_PASSWORD||'123456';
  const r=await post('/api/login',{username,password});check(r.status===200,'login '+username);cookies.push(r.cookie);return r.cookie;
 }
 async function upload(name,category,cookie){

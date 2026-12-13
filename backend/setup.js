@@ -2,7 +2,6 @@
 'use strict';
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const crypto=require('node:crypto');
 const {query,database,server}=require('./db');
 const {hashPassword}=require('./auth');
 async function main(){
@@ -22,16 +21,13 @@ async function main(){
   INSERT ins.Person(FullName,IdentityNumber) VALUES(N'Nhân viên Demo','DEMO-STAFF-001');
   INSERT ins.AppUser(PersonId,Username,RoleCode,IsEnabled) VALUES(SCOPE_IDENTITY(),'demo.staff','STAFF',0);
  END`);
+ // Demo only: every demo account gets the same simple password (override with DEMO_PASSWORD).
+ const password=process.env.DEMO_PASSWORD||'123456';
  for(const username of ['demo.customer.a','demo.customer.b','demo.staff']){
-  const password='Demo!'+crypto.randomBytes(9).toString('base64url');
   const hash=await hashPassword(password);
-  const [[row]]=await query(`UPDATE ins.AppUser SET PasswordHash=@hash,IsEnabled=1 OUTPUT inserted.Username
-   WHERE Username=@username AND RoleCode=CASE WHEN @username='demo.staff' THEN 'STAFF' ELSE 'CUSTOMER' END AND PasswordHash IS NULL`,{hash,username});
-  if(row)credentials.push({username,password});
+  await query(`UPDATE ins.AppUser SET PasswordHash=@hash,IsEnabled=1
+   WHERE Username=@username AND RoleCode=CASE WHEN @username='demo.staff' THEN 'STAFF' ELSE 'CUSTOMER' END`,{hash,username});
  }
- if(credentials.length){
-  await fs.appendFile(process.env.CREDENTIALS_FILE||path.join(__dirname,'../.local-accounts.txt'),credentials.map(c=>c.username+' : '+c.password).join('\n')+'\n',{encoding:'utf8',mode:0o600});
- }
- console.log('Ready: '+server+' / '+database+'. Initial credentials saved locally in .local-accounts.txt (gitignored). Existing passwords were preserved.');
+ console.log('Ready: '+server+' / '+database+'. Demo accounts demo.customer.a, demo.customer.b, demo.staff use password '+password+'.');
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
