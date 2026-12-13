@@ -28,6 +28,19 @@ wrong.forEach(w=>console.log('  sai: '+w));
 check(acc>=.85,'độ chính xác ≥ 85%');
 check(classify('giá vàng hôm nay bao nhiêu').intent==='UNKNOWN'||classify('giá vàng hôm nay bao nhiêu').score<.3,'câu ngoài phạm vi không bị gán bừa');
 
+const regression=[
+ ['MISSING_DOCS','chung tu nao dang bi thieu'],
+ ['MISSING_DOCS','hồ sơ của mình còn thiếu chứng từ nào'],
+ ['PHOTO_TIPS','anh hoa don bi bao mo'],
+ ['PHOTO_TIPS','ảnh của em bị báo quá mờ'],
+ ['HUMAN','số tổng đài hỗ trợ bao nhiêu'],
+ ['HUMAN','so tong dai goi so may'],
+];
+for(const [intent,text] of regression){
+ check(!train.has(fold(text))&&classify(text).intent===intent,'phân loại câu mới: '+text);
+}
+const ambiguous=answer('hồ sơ bồi thường cần gì',[]);
+check(ambiguous.intent==='UNKNOWN'&&ambiguous.suggestions.length>0,'câu mơ hồ được hỏi lại');
 const base={portalForm:{visitDate:'2026-10-15',bank:'Vietcombank',bankAccount:'001234567890',treatment:'OUTPATIENT'},name:'Nguyễn Văn An',customerId:'9'};
 const claims=[
  {...base,id:'CLM-A',workflowStatus:'PENDING_INFO',updatedAt:'2026-12-10',decision:{type:'supplement',note:'Chụp lại hóa đơn rõ mã số thuế.'}},

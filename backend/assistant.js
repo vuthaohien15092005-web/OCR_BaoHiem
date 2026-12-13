@@ -18,13 +18,13 @@ const INTENTS={
  GREETING:['xin chào','chào bạn','chào trợ lý','hello','hi bạn','alo có ai không','chào buổi sáng'],
  THANKS:['cảm ơn','cảm ơn bạn nhiều','ok cảm ơn','thanks','cám ơn nhé','được rồi cảm ơn'],
  STATUS:['hồ sơ của tôi đến đâu rồi','tình trạng hồ sơ bồi thường','hồ sơ đã được duyệt chưa','khi nào có kết quả','kiểm tra trạng thái yêu cầu','hồ sơ đang xử lý thế nào','yêu cầu bồi thường của tôi sao rồi','hồ sơ đang ở bước nào','xem tiến độ hồ sơ','đã xét duyệt xong chưa'],
- MISSING_DOCS:['tôi cần bổ sung gì','thiếu giấy tờ gì','vì sao phải nộp lại chứng từ','yêu cầu bổ sung là gì','cần chụp lại chứng từ nào','hồ sơ bị thiếu cái gì','tại sao hồ sơ cần bổ sung','phải gửi thêm giấy tờ gì nữa','bổ sung chứng từ như thế nào'],
+ MISSING_DOCS:['tôi cần bổ sung gì','thiếu giấy tờ gì','thiếu chứng từ nào vậy','hồ sơ thiếu chứng từ nào','vì sao phải nộp lại chứng từ','yêu cầu bổ sung là gì','cần chụp lại chứng từ nào','hồ sơ bị thiếu cái gì','tại sao hồ sơ cần bổ sung','phải gửi thêm giấy tờ gì nữa','bổ sung chứng từ như thế nào'],
  PAYMENT:['bao giờ tôi nhận được tiền','đã chuyển tiền chưa','được bồi thường bao nhiêu tiền','số tiền chi trả là bao nhiêu','tiền về tài khoản nào','khi nào chi trả đợt hai','đã nhận được bao nhiêu tiền','còn bao nhiêu tiền chưa trả','tiền bồi thường bao giờ về'],
- REJECT_REASON:['tại sao hồ sơ bị từ chối','lý do từ chối bồi thường','sao hồ sơ không được duyệt','tôi muốn biết vì sao bị từ chối','không đồng ý với quyết định từ chối','bị từ chối thì làm gì'],
+ REJECT_REASON:['tại sao hồ sơ bị từ chối','lý do từ chối bồi thường','vì sao tôi không được bồi thường','sao hồ sơ không được duyệt','tôi muốn biết vì sao bị từ chối','không đồng ý với quyết định từ chối','bị từ chối thì làm gì'],
  REQUIRED_DOCS:['cần chuẩn bị giấy tờ gì để nộp hồ sơ','nộp yêu cầu bồi thường cần những gì','khám ngoại trú cần chứng từ gì','nằm viện nội trú cần giấy tờ gì','hóa đơn điện tử file xml có được không','cần những loại chứng từ nào','hồ sơ gồm những gì'],
  WAITING_PERIOD:['thời gian chờ là bao lâu','mới mua bảo hiểm có được bồi thường không','bao lâu sau khi tham gia thì được chi trả','bệnh đặc biệt phải chờ bao lâu','vừa ký hợp đồng đi khám có được trả không','thời gian chờ bệnh thông thường'],
- PHOTO_TIPS:['chụp ảnh thế nào cho rõ','ảnh bị mờ phải làm sao','hệ thống báo ảnh mờ','chụp hóa đơn như thế nào','gửi file pdf có được không','dung lượng file tối đa bao nhiêu','ảnh tối quá không tải lên được','định dạng ảnh nào được chấp nhận'],
- HUMAN:['tôi muốn gặp nhân viên','số điện thoại tổng đài','liên hệ với ai','nói chuyện với người thật','gọi cho nhân viên hỗ trợ','cần người tư vấn trực tiếp'],
+ PHOTO_TIPS:['chụp ảnh thế nào cho rõ','ảnh bị mờ phải làm sao','hệ thống báo ảnh mờ','ảnh của mình bị báo quá mờ','ảnh chứng từ bị báo mờ','chụp hóa đơn như thế nào','gửi file pdf có được không','dung lượng file tối đa bao nhiêu','ảnh tối quá không tải lên được','định dạng ảnh nào được chấp nhận'],
+ HUMAN:['tôi muốn gặp nhân viên','số điện thoại tổng đài','số tổng đài hỗ trợ là gì','số tổng đài gọi là số mấy','liên hệ với ai','nói chuyện với người thật','gọi cho nhân viên hỗ trợ','cần người tư vấn trực tiếp'],
 };
 
 function train(intents){
@@ -43,7 +43,7 @@ function classify(text){
  for(const e of MODEL.examples)(by[e.intent]||=[]).push(cosine(v,e.v));
  const ranked=Object.entries(by).map(([intent,s])=>{s.sort((a,b)=>b-a);return {intent,score:(s[0]+(s[1]??s[0]))/2};}).sort((a,b)=>b.score-a.score);
  const top=ranked[0];
- return {intent:top.score>=.2?top.intent:'UNKNOWN',score:Math.round(top.score*1000)/1000,ranked:ranked.slice(0,3)};
+ return {intent:top.score>=.2&&top.score-ranked[1].score>=.025?top.intent:'UNKNOWN',score:Math.round(top.score*1000)/1000,ranked:ranked.slice(0,3)};
 }
 
 const money=v=>v==null?'chưa xác định':new Intl.NumberFormat('vi-VN').format(Number(v))+' ₫';

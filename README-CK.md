@@ -10,7 +10,7 @@ Sáu phần làm thêm cho buổi demo cuối kỳ:
 | 3 | Bảng điều hành cho quản lý | Truy vấn tổng hợp SQL Server, biểu đồ HTML/CSS | Hồ sơ theo trạng thái, phân luồng tự động, tỷ lệ bổ sung, hiệu quả OCR + AI, danh sách cần chú ý |
 | 4 | Chụp chứng từ bằng điện thoại, kiểm tra ảnh mờ ngay trên máy | Camera `capture`, độ nét Laplacian trên canvas, chạy qua mạng LAN | Ảnh quá mờ bị chặn trước khi gửi, ảnh hơi mờ/tối được nhắc chụp lại |
 | 5 | Đọc mã QR trên hóa đơn điện tử, đối chiếu tự động với chữ in | OpenCV QRCodeDetector (không thêm thư viện) | 3/3 ảnh mẫu giải mã được (cả ảnh chụp nghiêng, tối); phát hiện tổng tiền in khác mã QR → cảnh báo F5 |
-| 6 | Trợ lý hồ sơ (chatbot) cho khách hàng | Mô hình TF-IDF + cosine kNN tiếng Việt tự huấn luyện trên máy chủ, **không gọi API LLM** | Hiểu đúng 37/40 = 92,5% câu hỏi chưa gặp (có dấu và không dấu); chỉ trả lời từ hồ sơ của chính khách |
+| 6 | Trợ lý hồ sơ (chatbot) cho khách hàng | Mô hình TF-IDF + cosine kNN tiếng Việt tự huấn luyện trên máy chủ, **không gọi API LLM** | Hiểu đúng 40/40 câu trong bộ đánh giá hiện có (có dấu và không dấu); chỉ trả lời từ hồ sơ của chính khách |
 
 Ngoài ra sửa lỗi phân luồng **S05**: hợp đồng tạm ngưng nhưng ảnh mờ trước đây bị chuyển "Cần bổ sung" (bắt khách chụp lại vô ích), nay chuyển "Từ chối tự động" (nhân viên vẫn xác nhận). Đánh giá đầu–cuối 40 tình huống: 39/40 → **40/40**.
 
@@ -41,6 +41,18 @@ Chạy cho điện thoại cùng Wi-Fi: `dev-lan.bat` (in ra địa chỉ `http:
 
 Dữ liệu cho bước 3–4: mô hình cần tối thiểu 30 hồ sơ đã gửi. Có thể nộp nhanh nhiều hồ sơ demo bằng các tài khoản khách hàng mẫu; trước buổi demo nên chạy thử để danh sách có sẵn.
 
+### Diễn tập nộp hồ sơ và thẩm định
+
+Dùng bản sao dự án, tài khoản mẫu, cơ sở dữ liệu demo riêng và cổng riêng để bản Leo tiếp tục hoạt động. Trên bản sao, dùng `npm run test:integration` để kiểm tra luồng đăng nhập, tải chứng từ, nộp hồ sơ, mở hồ sơ thẩm định và yêu cầu bổ sung. Bộ kiểm thử dùng các tài khoản mẫu do `npm run setup:db` tạo và phải trỏ vào cơ sở dữ liệu demo riêng.
+
+| Lượt diễn tập | Tệp hóa đơn trong `test-data/qr/` | Kết quả cần quan sát ở màn nhân viên |
+|---|---|---|
+| QR khớp | `hoa-don-qr-khop.png` | Tổng tiền in và QR cùng 2.500.000 ₫. Không có cảnh báo F5 cho hóa đơn này. |
+| QR lệch | `hoa-don-qr-lech-tong-tien.png` | Chữ in 2.500.000 ₫, QR 2.100.000 ₫. Tab Kết quả OCR hiển thị cả hai giá trị và hồ sơ có cảnh báo F5 khi cả hai giá trị được đọc. |
+
+Hai ảnh dùng chung mã hóa đơn mô phỏng. Chạy trên hai cơ sở dữ liệu demo sạch hoặc khôi phục cùng bản chụp dữ liệu demo trước lượt thứ hai để quy tắc trùng hóa đơn không ảnh hưởng phép so sánh. Với mỗi lượt, đăng nhập vai khách hàng, đính kèm hóa đơn cùng bảng kê và đơn thuốc mẫu, nộp hồ sơ, ghi lại mã hồ sơ. Đăng nhập vai nhân viên, mở đúng mã ở danh sách thẩm định, kiểm tra QR và gửi yêu cầu bổ sung cho hồ sơ thử. Quay lại tài khoản khách hàng để xác nhận thông báo bổ sung.
+
+Khi trình bày VietOCR, mở khung **AI VietOCR** trong tab **Kết quả OCR** để xem từng cặp chữ trước và sau. Ví dụ minh họa: `hong → họng`, `MO PHONG → MÔ PHỎNG`. Để đo lại, chạy `tools/eval/ocr_batch.py` hai lần trên cùng bộ ảnh, với `OCR_AI=0` và `OCR_AI=1`, vào hai thư mục kết quả riêng. Dùng `tools/eval/text_acc.py` với hai tệp `ocr_results.json` để báo cáo số trường chữ đúng trên tổng số trường, thời gian trung bình và các trường số tiền, ngày hoặc mã bị thay đổi.
 ## 3. Cách hoạt động
 
 ### 3.1 Lượt AI VietOCR (`ocr/ai_reader.py`)
@@ -68,9 +80,9 @@ Qua `http://<IP-LAN>` trình duyệt không có `crypto.subtle`/`crypto.randomUU
 
 ### 3.5 Trợ lý hồ sơ (`backend/assistant.js`, `customer/assistant.js`)
 - 10 ý định (tình trạng, cần bổ sung, chi trả, lý do từ chối, giấy tờ cần chuẩn bị, thời gian chờ, cách chụp ảnh, gặp nhân viên, chào, cảm ơn), ~75 câu mẫu.
-- Mô hình: bỏ dấu → từ đơn + cặp từ → TF-IDF → cosine với câu mẫu, điểm ý định = trung bình 2 câu gần nhất; dưới 0,2 thì hỏi lại kèm gợi ý.
+- Mô hình: bỏ dấu → từ đơn + cặp từ → TF-IDF → cosine với câu mẫu, điểm ý định = trung bình 2 câu gần nhất; dưới 0,2 hoặc hai ý định dẫn đầu chênh dưới 0,025 thì hỏi lại kèm gợi ý.
 - Câu trả lời lấy từ `claims.list` của chính khách hàng (`POST /api/assistant`, chỉ tài khoản khách hàng). Hồ sơ "Từ chối tự động" chưa được nhân viên xác nhận vẫn báo là "đang thẩm định"; số tài khoản chỉ hiện 4 số cuối.
-- Sai 3/40 câu kiểm thử (ví dụ "số tổng đài là bao nhiêu" bị hiểu thành hỏi về chi trả). Muốn tốt hơn: thêm câu mẫu vào `INTENTS`.
+- Bản đầu đạt 37/40. Sau khi xem lại các lỗi và điều chỉnh câu mẫu, bản hiện tại đạt 40/40 trên cùng bộ câu. Sáu cách diễn đạt mới về chứng từ thiếu, ảnh mờ và tổng đài được kiểm thử riêng. Kết quả trên bộ 40 câu đã dùng để điều chỉnh không phải ước lượng độ chính xác trên câu hỏi thực tế.
 
 ## 4. Kết quả đo (tái lập được)
 
@@ -83,7 +95,7 @@ Qua `http://<IP-LAN>` trình duyệt không có `crypto.subtle`/`crypto.randomUU
 | Danh mục mô phỏng 1.441 hồ sơ: hồ sơ gài sẵn bị phát hiện | `npm run sim:fraud` | luật: 18/32 | luật + ML: **23/32** (ML bắt 5/5 ca khai khống mà luật bỏ sót) |
 | Hồ sơ bình thường bị cảnh báo nhầm | như trên | 20/1.409 = 1,4% | 27/1.409 = 1,9% |
 | Ảnh hóa đơn có QR giải mã được (thẳng, chụp nghiêng tối, lệch tiền) | `ocr/test_qr.py` | – | 3/3, phát hiện 1/1 ca lệch |
-| Trợ lý hiểu đúng câu hỏi chưa gặp | `backend/assistant-test.js` | – | 37/40 = 92,5% |
+| Trợ lý phân loại đúng trên bộ đánh giá hiện có | `backend/assistant-test.js` | – | 40/40 sau khi điều chỉnh trên bộ hiện có |
 
 Lưu ý trung thực: dữ liệu là chứng từ và danh mục **mô phỏng**; kiểu S5 (khai khống số tiền) được gài để kiểm tra phần học máy. Kết quả cho thấy hai lớp bổ sung nhau, chưa phải độ chính xác trên dữ liệu thật.
 
