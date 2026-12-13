@@ -66,7 +66,7 @@ async function dashboard(user){
  SUM(CASE WHEN TRY_CONVERT(int,JSON_VALUE(RawResultJson,'$.ai.changedWords'))>0 THEN 1 ELSE 0 END) AiDocs,
  SUM(COALESCE(TRY_CONVERT(int,JSON_VALUE(RawResultJson,'$.ai.changedWords')),0)) AiWords
  FROM ins.ExtractionRun WHERE StatusCode='SUCCEEDED';
- SELECT COUNT(DISTINCT ClaimId) PaidClaims,SUM(s.ApprovedAmount) PaidAmount FROM ins.PaymentAttempt p JOIN ins.Settlement s ON s.SettlementId=p.SettlementId WHERE p.StatusCode='SUCCEEDED';
+ SELECT COUNT(DISTINCT p.ClaimId) PaidClaims,SUM(s.ApprovedAmount) PaidAmount FROM ins.PaymentAttempt p JOIN ins.Settlement s ON s.SettlementId=p.SettlementId WHERE p.StatusCode='SUCCEEDED';
  SELECT CONVERT(char(10),DATEADD(hour,7,SubmittedAt),23) Day,COUNT(*) Claims FROM ins.Claim WHERE SubmittedAt>=DATEADD(day,-30,SYSUTCDATETIME()) GROUP BY CONVERT(char(10),DATEADD(hour,7,SubmittedAt),23) ORDER BY Day;`);
  const flagged=[];
  let rulesCount=0,mlCount=0;

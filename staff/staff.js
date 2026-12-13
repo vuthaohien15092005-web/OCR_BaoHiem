@@ -11,7 +11,8 @@
  const tabs=[{label:'Từ chối tự động',color:'red',desc:'Kết quả đánh dấu ban đầu cần nhân viên kiểm tra và xác nhận.',symbol:'ban'},
  {label:'Cần bổ sung',color:'amber',desc:'Theo dõi hồ sơ thiếu chứng từ hoặc cần chụp lại tài liệu.',symbol:'inbox'},
  {label:'Chờ thẩm định',color:'green',desc:'Tiếp nhận, kiểm tra chứng từ và thẩm định điều kiện bảo hiểm.',symbol:'clipboard'},
- {label:'Chờ chi trả',color:'blue',desc:'Xác định số tiền và đối soát tài khoản sau khi đã duyệt điều kiện.',symbol:'wallet'}];
+ {label:'Chờ chi trả',color:'blue',desc:'Xác định số tiền và đối soát tài khoản sau khi đã duyệt điều kiện.',symbol:'wallet'},
+ {label:'Đã chi trả',color:'green',desc:'Tra cứu các hồ sơ đã hoàn tất chi trả và lịch sử xử lý.',symbol:'check'}];
  let screen='queue',active=2,query='',treatment='',fromDate='',page=1,preview=false,selected=null,detail=null,detailTab='overview',docType='INVOICE',docIndex=0,zoom=100,rotation=0;
  let loadToken=0,viewerToken=0,urls=[],currentBlob=null,posting=false,lastSync=new Date(),timer;
  const previewClaims=[['PREVIEW-001','Nguyễn Văn An','AUTO_REJECTED',0,'ERR_WAITING_PERIOD_COMMON'],['PREVIEW-002','Nguyễn Văn An','PENDING_INFO',1,'PENDING_REUPLOAD_INVOICE'],['PREVIEW-003','Nguyễn Văn An','MANUAL_REVIEW',2,null],['PREVIEW-004','Nguyễn Văn An','PAYMENT_SETTLEMENT',3,null]].map((r,i)=>({
@@ -21,8 +22,9 @@
   evaluationSummary:{route:i===0?'AUTO_REJECTED':i===1?'PENDING_INFO':null,issue:r[4]},submissionHistory:[],notifications:[],settlementStage:i===3?'WAITING_AMOUNT_ENTRY':null
  }));
  function records(){return preview?previewClaims:B.read();}
- function queueIndex(c){return c.workflowStatus==='AUTO_REJECTED'?0:c.workflowStatus==='PENDING_INFO'?1:c.workflowStatus==='PAYMENT_SETTLEMENT'?3:2;}
+ function queueIndex(c){return c.workflowStatus==='AUTO_REJECTED'?0:c.workflowStatus==='PENDING_INFO'?1:c.workflowStatus==='PAYMENT_SETTLEMENT'?3:c.workflowStatus==='PAID'?4:2;}
  const pending=c=>!['REJECTED','PAID','DRAFT'].includes(c.workflowStatus);
+ const inQueue=c=>pending(c)||c.workflowStatus==='PAID';
  const canRequest=c=>['SUBMITTED','PROCESSING','MANUAL_REVIEW','AUTO_REJECTED','PENDING_INFO'].includes(c.workflowStatus);
  function status(c){
   const labels={SUBMITTED:['Chờ OCR','gray'],PROCESSING:['Đang kiểm tra','gray'],AUTO_REJECTED:['Chờ xác nhận từ chối','red'],PENDING_INFO:['Chờ khách bổ sung','amber'],MANUAL_REVIEW:['Chờ thẩm định','green'],PAYMENT_SETTLEMENT:['Chờ xác định tiền','blue'],REJECTED:['Đã từ chối','red'],PAID:['Đã chi trả','green']};
@@ -47,15 +49,15 @@
   $('#breadcrumb').textContent=({queue:'Hàng đợi hồ sơ',detail:'Chi tiết hồ sơ',history:'Lịch sử xử lý',guide:'Hướng dẫn nghiệp vụ',dashboard:'Bảng điều hành'})[screen];
  }
  function stats(){
-  const cs=records().filter(pending);
-  return '<section class="stats" aria-label="Tổng quan hàng đợi">'+tabs.map((t,i)=>`<div class="stat ${t.color}"><div class="stat-head"><span>${t.label}</span><span class="stat-icon">${icon(t.symbol)}</span></div><strong>${String(cs.filter(c=>queueIndex(c)===i).length).padStart(2,'0')}</strong><small>${['Cần xác nhận của nhân viên','Đang chờ hoàn thiện chứng từ','Bao gồm hồ sơ mới chờ OCR','Đã được duyệt điều kiện'][i]}</small></div>`).join('')+'</section>';
+  const cs=records().filter(inQueue);
+  return '<section class="stats" aria-label="Tổng quan hàng đợi">'+tabs.map((t,i)=>`<div class="stat ${t.color}"><div class="stat-head"><span>${t.label}</span><span class="stat-icon">${icon(t.symbol)}</span></div><strong>${String(cs.filter(c=>queueIndex(c)===i).length).padStart(2,'0')}</strong><small>${['Cần xác nhận của nhân viên','Đang chờ hoàn thiện chứng từ','Bao gồm hồ sơ mới chờ OCR','Đã được duyệt điều kiện','Hồ sơ đã hoàn tất'][i]}</small></div>`).join('')+'</section>';
  }
  function toolbar(){return `<div class="toolbar"><label class="search">${icon('search')}<input id="claim-search" aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ, khách hàng, hợp đồng..." value="${esc(query)}"></label><select id="treatment-filter" aria-label="Loại điều trị"><option value="">Tất cả điều trị</option><option value="OUTPATIENT" ${treatment==='OUTPATIENT'?'selected':''}>Ngoại trú</option><option value="INPATIENT" ${treatment==='INPATIENT'?'selected':''}>Nội trú</option></select><input id="date-filter" type="date" aria-label="Ngày gửi hồ sơ" value="${esc(fromDate)}"><button class="btn small" id="reset-filters">↺ Đặt lại</button></div>`;}
- function filtered(){return records().filter(c=>(screen==='history'||pending(c)&&queueIndex(c)===active)&&(!treatment||c.portalForm.treatment===treatment)&&(!fromDate||localDate(c.submittedAt)===fromDate)&&(!query||[c.id,c.name,c.policy].some(v=>String(v).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))));}
+ function filtered(){return records().filter(c=>(screen==='history'||inQueue(c)&&queueIndex(c)===active)&&(!treatment||c.portalForm.treatment===treatment)&&(!fromDate||localDate(c.submittedAt)===fromDate)&&(!query||[c.id,c.name,c.policy].some(v=>String(v).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))));}
  function localDate(v){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(v));return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');}
  function tableShell(){return '<div class="table-scroll"><table><thead><tr><th scope="col">HỒ SƠ / NGÀY TIẾP NHẬN</th><th scope="col">NGƯỜI ĐƯỢC BẢO HIỂM</th><th scope="col">ĐIỀU TRỊ</th><th scope="col">TRẠNG THÁI / CẢNH BÁO</th><th scope="col"></th></tr></thead><tbody id="claim-rows"></tbody></table></div><div class="table-bottom"><span id="result-count"></span><div class="pagination" id="pagination"></div></div>';}
  function renderQueue(){
-  screen='queue';selected=null;detail=null;revoke();const all=records().filter(pending);
+  screen='queue';selected=null;detail=null;revoke();const all=records().filter(inQueue);
   $('#main').innerHTML=previewBanner()+heading('Hàng đợi hồ sơ','Mỗi hồ sơ, một quyết định rõ ràng. Theo dõi và xử lý yêu cầu quyền lợi.','KHÔNG GIAN THẨM ĐỊNH',`<button class="btn" id="refresh">${icon('refresh')}Làm mới</button><button class="btn" id="export">${icon('download')}Xuất danh sách</button>`)+stats()+
    `<section class="panel"><div class="panel-head"><div><h2>Danh sách hồ sơ</h2><p>${tabs[active].desc}</p></div><span class="subtle-label">Cập nhật ${time(lastSync.toISOString()).split(' ')[0]}</span></div><div class="queue-tabs" role="tablist" aria-label="Phân luồng hồ sơ">${tabs.map((t,i)=>`<button class="queue-tab ${active===i?'active':''}" role="tab" aria-selected="${active===i}" data-tab="${i}">${t.label}<b>${all.filter(c=>queueIndex(c)===i).length}</b></button>`).join('')}</div>${toolbar()}<div id="results">${tableShell()}</div></section>`;
   bindPreview();syncHeader();bindFilters();renderRows();
@@ -72,7 +74,7 @@
   const list=filtered(),pages=Math.max(1,Math.ceil(list.length/8));page=Math.min(page,pages);
   if(!list.length){
    const hasFilters=!!(query||treatment||fromDate);
-   $('#results').innerHTML=`<div class="empty"><div class="empty-icon">${icon('file')}</div><h3>${hasFilters?'Không có hồ sơ phù hợp':'Chưa có hồ sơ trong hàng đợi này'}</h3><p>${hasFilters?'Thử thay đổi từ khóa, ngày gửi hoặc loại điều trị.':'Hồ sơ từ cổng khách hàng sẽ xuất hiện tại đây sau khi gửi. Các số liệu được đọc trực tiếp từ SQL Server.'}</p>${!preview?'<button class="btn" id="preview-layout">Xem bố cục với dữ liệu minh họa →</button>':''}</div>`;
+   $('#results').innerHTML=`<div class="empty"><div class="empty-icon">${icon('file')}</div><h3>${hasFilters?'Không có hồ sơ phù hợp':screen==='queue'&&active===4?'Chưa có hồ sơ đã chi trả':'Chưa có hồ sơ trong hàng đợi này'}</h3><p>${hasFilters?'Thử thay đổi từ khóa, ngày gửi hoặc loại điều trị.':screen==='queue'&&active===4?'Hồ sơ sẽ xuất hiện tại đây sau khi hoàn tất chi trả.':'Hồ sơ từ cổng khách hàng sẽ xuất hiện tại đây sau khi gửi. Các số liệu được đọc trực tiếp từ SQL Server.'}</p>${!preview?'<button class="btn" id="preview-layout">Xem bố cục với dữ liệu minh họa →</button>':''}</div>`;
    if($('#preview-layout'))$('#preview-layout').onclick=()=>{preview=true;query='';treatment='';fromDate='';page=1;renderQueue();window.scrollTo(0,0);};return;
   }
   if(!$('#claim-rows'))$('#results').innerHTML=tableShell();
@@ -489,11 +491,12 @@
   };
  }
  function renderGuide(){
-  screen='guide';selected=null;revoke();$('#main').innerHTML=heading('Hướng dẫn nghiệp vụ','Bốn hàng đợi, một quy trình kiểm tra rõ ràng.','QUY TRÌNH XỬ LÝ')+'<div class="guide-grid">'+tabs.map((t,i)=>`<section class="panel guide-card"><span class="pill ${t.color}">TAB ${i+1} · ${t.label}</span><h2>${['Kiểm tra trước khi từ chối','Gửi đúng yêu cầu bổ sung','Thẩm định điều kiện bảo hiểm','Xác định tiền và chi trả'][i]}</h2><p>${t.desc}</p><ul>${[
+  screen='guide';selected=null;revoke();$('#main').innerHTML=heading('Hướng dẫn nghiệp vụ','Theo dõi hồ sơ từ tiếp nhận đến hoàn tất chi trả.','QUY TRÌNH XỬ LÝ')+'<div class="guide-grid">'+tabs.map((t,i)=>`<section class="panel guide-card"><span class="pill ${t.color}">TAB ${i+1} · ${t.label}</span><h2>${['Kiểm tra trước khi từ chối','Gửi đúng yêu cầu bổ sung','Thẩm định điều kiện bảo hiểm','Xác định tiền và chi trả','Tra cứu hồ sơ đã chi trả'][i]}</h2><p>${t.desc}</p><ul>${[
  ['Xem mã lỗi, bằng chứng và quy tắc liên quan.','Khách hàng chỉ nhận từ chối chính thức sau quyết định của nhân viên.','Ca đặc biệt cần chuyển thẩm định ngoại lệ.'],
  ['Xem tệp gốc và chọn đúng loại giấy tờ cần bổ sung.','Ghi rõ yêu cầu chụp lại hoặc thông tin còn thiếu.','Khách hàng gửi bổ sung trên cùng mã hồ sơ; lưu phiên bản mới.'],
  ['Đối chiếu lời khai, OCR và dữ liệu hợp đồng.','Hồ sơ mới chờ OCR chưa được xem là đủ điều kiện.','Chỉ duyệt điều kiện tại tab này; không nhập số tiền.'],
- ['Chỉ tiếp nhận hồ sơ đã được duyệt điều kiện.','Đối chiếu bảng kê, phân loại và xác nhận từng dòng chi phí.','Đối soát thông tin thụ hưởng trước thanh toán mô phỏng.']
+ ['Chỉ tiếp nhận hồ sơ đã được duyệt điều kiện.','Đối chiếu bảng kê, phân loại và xác nhận từng dòng chi phí.','Đối soát thông tin thụ hưởng trước thanh toán mô phỏng.'],
+ ['Xem hồ sơ có trạng thái Đã chi trả.','Tra cứu chứng từ, kết quả xử lý và lịch sử chi trả.','Hồ sơ mới trả một phần vẫn ở luồng xử lý cho đến khi hoàn tất.']
  ][i].map(s=>'<li>'+s+'</li>').join('')}</ul></section>`).join('')+'</div>'+`<div class="notice">${icon('info')}<span><b>Ưu tiên khi có nhiều lỗi:</b> thiếu/lỗi chứng từ → Tab 2; vi phạm điều kiện hoặc trùng hóa đơn → Tab 1; cảnh báo cần thẩm định → Tab 3. Tab 4 chỉ dành cho hồ sơ đã duyệt điều kiện. Thứ tự này được áp dụng khi có kết quả quy tắc, không suy đoán từ lời khai.</span></div>`;syncHeader();
  }
 
