@@ -59,9 +59,9 @@ async function run(){
  check(open.WorkflowStatus==='MANUAL_REVIEW'&&open.PrimaryIssueCode==='REVIEW_DUPLICATE_PENDING','Open duplicate warning without rejection');
  check((await checks(b)).R4_1==='PASS','Open duplicate does not fail paid duplicate rule');
  await status(a,'PAID');const paid=await rules.evaluate(b);
- check(paid.WorkflowStatus==='AUTO_REJECTED'&&paid.PrimaryIssueCode==='ERR_DUPLICATE_INVOICE','Paid duplicate routes to rejection queue');
+ check(paid.WorkflowStatus==='MANUAL_REVIEW'&&paid.PrimaryIssueCode===null,'A workflow status alone does not prove an invoice was paid');
  const [[dup]]=await query('SELECT COUNT(*) n FROM ins.DuplicateMatch WHERE InvoiceSnapshotId IN(SELECT InvoiceSnapshotId FROM ins.InvoiceSnapshot WHERE EvaluationRunId=@eid)',{eid:paid.EvaluationRunId});
- check(dup.n===1,'Duplicate evidence reference saved');
+ check(dup.n===0,'A claim without a payment attempt has no paid duplicate evidence');
  await status(a,'REJECTED');const rejected=await rules.evaluate(b);
  check(rejected.PrimaryIssueCode===null,'Previously rejected claim ignored');
  for(const [num,want] of [['00010002','FAIL'],['00010003','FAIL'],['00010004','FAIL'],['00010005','UNKNOWN'],['999999','UNKNOWN']]){

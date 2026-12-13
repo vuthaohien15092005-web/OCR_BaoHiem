@@ -117,7 +117,7 @@ BEGIN
    FROM ins.Claim WITH(UPDLOCK,HOLDLOCK) WHERE ClaimId=@ClaimId;
   IF @Status IS NULL OR @Status<>'PAYMENT_SETTLEMENT' OR @Stage NOT IN ('WAITING_AMOUNT_ENTRY','WAITING_PAYMENT_EXECUTION','PAYMENT_FAILED')
     THROW 51301,'Claim is not awaiting settlement.',1;
-  IF @ApprovedAmount IS NULL OR @ApprovedAmount<0 OR (@ApprovedAmount=0 AND @TrancheNo=1)
+  IF @ApprovedAmount IS NULL OR @ApprovedAmount<0
    OR NULLIF(LTRIM(RTRIM(@CalculationNote)),N'') IS NULL
     THROW 51302,'A valid amount and calculation note are required.',1;
   IF EXISTS(SELECT 1 FROM ins.PaymentAttempt WHERE ClaimId=@ClaimId
@@ -136,7 +136,9 @@ BEGIN
     VALUES(@ClaimId,@ActorUserId,'MOCK_PAYMENT_NO_BALANCE',@Status,'PAID',
      (SELECT @TrancheNo AS TrancheNo,@CalculationNote AS Reason FOR JSON PATH,WITHOUT_ARRAY_WRAPPER));
    INSERT ins.NotificationOutbox(ClaimId,RecipientUserId,EventKey,ChannelCode,Title,Body)
-    VALUES(@ClaimId,@Customer,CONCAT('PAID:',@ClaimId),'PORTAL',N'Hoàn tất chi trả mô phỏng',N'Hồ sơ đã hoàn tất. Số tiền chi trả bổ sung là 0 đồng.');
+    VALUES(@ClaimId,@Customer,CONCAT('PAID:',@ClaimId),'PORTAL',N'Hoàn tất chi trả mô phỏng',
+     CASE WHEN @TrancheNo=1 THEN N'Hồ sơ đã hoàn tất thẩm định chi trả. Số tiền chi trả là 0 đồng theo kết quả đối soát từng dòng và hạn mức quyền lợi.'
+      ELSE N'Hồ sơ đã hoàn tất. Số tiền chi trả bổ sung là 0 đồng.' END);
    COMMIT;
    SELECT @SettlementId AS SettlementId;
    RETURN;

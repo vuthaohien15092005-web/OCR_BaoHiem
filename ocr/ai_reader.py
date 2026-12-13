@@ -43,7 +43,8 @@ def predictor():
         return None
     if _predictor is None:
         import torch
-        torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+        # Mỗi tiến trình OCR thường trú nạp một mô hình; giới hạn luồng để nhiều tiến trình không tranh CPU.
+        torch.set_num_threads(max(1, int(os.environ.get("OCR_TORCH_THREADS", "2"))))
         from vietocr.tool.config import Cfg
         from vietocr.tool.predictor import Predictor
         config = Cfg.load_config_from_name(MODEL_NAME)

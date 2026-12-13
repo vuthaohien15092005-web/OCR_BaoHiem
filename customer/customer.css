@@ -106,7 +106,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 select{appearance:none;-webkit-appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
 select:invalid{color:var(--muted)}
-select:disabled{background-color:var(--bg-sunken);color:var(--muted);cursor:not-allowed}
+input:disabled,select:disabled,textarea:disabled{background-color:var(--bg-sunken);color:var(--muted);cursor:not-allowed}
 textarea{min-height:100px;resize:vertical;line-height:1.6}
 input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--bad)}
 input[aria-invalid=true]:focus,select[aria-invalid=true]:focus,textarea[aria-invalid=true]:focus{box-shadow:0 0 0 3px rgba(185,28,28,.15)}
@@ -119,6 +119,7 @@ input[aria-invalid=true]:focus,select[aria-invalid=true]:focus,textarea[aria-inv
 .treatment-option:hover{border-color:var(--faint)}
 .treatment-option:has(input:checked){border-color:var(--brand);background:var(--brand-soft);box-shadow:0 0 0 1px var(--brand)}
 .treatment-option:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.treatment-option:has(input:disabled){opacity:.72;cursor:not-allowed;background:var(--bg-sunken)}
 .treatment-option input{width:18px;height:18px;min-height:18px;margin:0;padding:0;accent-color:var(--brand);box-shadow:none}
 .treatment-option svg{width:24px;height:24px;color:var(--muted)}
 .treatment-option:has(input:checked) svg{color:var(--brand)}
@@ -202,6 +203,9 @@ input[aria-invalid=true]:focus,select[aria-invalid=true]:focus,textarea[aria-inv
 @media (hover:hover) and (pointer:fine){.camera-upload{display:none}}
 .file-row{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line);animation:ob-fade-up var(--t) var(--ease) both}
 .file-row:last-of-type{margin-bottom:12px}
+.replace-file{position:relative;flex-shrink:0}
+.replace-file input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.replace-file:focus-within{outline:2px solid currentColor;outline-offset:2px}
 .file-thumbnail{display:grid;place-items:center;width:36px;height:40px;border-radius:8px;background:var(--bg-sunken);color:var(--ink-2);font-size:11px;font-weight:700}
 .file-meta{flex:1;min-width:0}
 .file-meta strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
@@ -308,7 +312,7 @@ input[aria-invalid=true]:focus,select[aria-invalid=true]:focus,textarea[aria-inv
 .footer-dot{padding:0 2px}
 
 /* ---------- Dialog ---------- */
-dialog{width:min(640px,calc(100vw - 32px));max-height:90vh;padding:0;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3);color:var(--ink);background:#fff}
+dialog{width:min(640px,calc(100vw - 32px));max-height:90vh;margin:auto;padding:0;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3);color:var(--ink);background:#fff}
 dialog[open]{animation:ob-fade-up var(--t) var(--ease)}
 dialog::backdrop{background:rgba(15,23,42,.4)}
 .dialog-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px 16px 24px;background:#fff;border-bottom:1px solid var(--line)}
@@ -351,11 +355,15 @@ dialog::backdrop{background:rgba(15,23,42,.4)}
 
 /* ---------- Responsive ---------- */
 @media (max-width:1080px){
- .header-inner{gap:20px}
+ .header-inner{gap:16px;padding:0 20px}
+ .header-inner nav a{padding:0 10px}
  .account-name{display:none}
  .content-grid{grid-template-columns:minmax(0,1fr) 260px}
 }
 @media (max-width:900px){
+ .header-inner{height:auto;flex-wrap:wrap;gap:0;padding:12px 20px 0}
+ .header-inner nav{order:3;flex-basis:100%;margin:8px -20px 0;padding:0 12px;overflow-x:auto;scrollbar-width:none;height:48px}
+ .header-inner nav::-webkit-scrollbar{display:none}
  .content-grid{grid-template-columns:1fr}
  .sidebar-info{display:grid;grid-template-columns:1fr 1fr}
  .sidebar-info>.side-note{grid-column:1/-1}
@@ -366,17 +374,18 @@ dialog::backdrop{background:rgba(15,23,42,.4)}
  body{font-size:15px}
  .demo-bar span{display:none}
  .site-header{position:static}
- .header-inner{height:auto;flex-wrap:wrap;gap:0;padding:12px 16px 0}
- .logo{font-size:16px}
+ .header-inner{padding:12px 16px 0}
+ .logo{font-size:16px;min-height:40px}
  .logo small{display:none}
  .account{gap:6px}
  .account-divider{display:none}
  .avatar{width:34px;height:34px}
- .header-inner nav{order:3;flex-basis:100%;margin:8px -16px 0;padding:0 8px;overflow-x:auto;scrollbar-width:none;height:48px}
- .header-inner nav::-webkit-scrollbar{display:none}
+ .header-inner nav{margin:8px -16px 0;padding:0 8px}
  .header-inner nav a{padding:0 10px;font-size:14px}
  .header-inner nav a::after{left:10px;right:10px}
  main{padding:20px 16px 40px}
+ .breadcrumb{align-items:center}
+ .breadcrumb a{display:inline-flex;align-items:center;min-height:40px;margin:-10px 0}
  .page-heading{margin-bottom:18px;align-items:flex-start}
  .page-heading>.text-link{display:none}
  h1{font-size:23px}
@@ -415,10 +424,9 @@ dialog::backdrop{background:rgba(15,23,42,.4)}
  .claim-code{flex-wrap:wrap}
  .claim-code small{flex-basis:100%}
  .history-toolbar{flex-direction:column;align-items:stretch}
- .history-filters{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
- .history-filters::-webkit-scrollbar{display:none}
- .filter-pill{flex-shrink:0}
- .history-search{max-width:none}
+ .history-filters{flex-wrap:wrap;overflow-x:visible;margin:0;padding:0;gap:6px}
+ .filter-pill{min-height:36px;padding:6px 12px;font-size:13px}
+ .history-search{max-width:none;font-size:13.5px;padding-left:36px;padding-right:12px;background-position:12px center}
  .claim-card-head{padding:14px 16px 0}
  .claim-card-body{padding:10px 16px 14px}
  .pay-tracker{padding:14px}
@@ -430,8 +438,13 @@ dialog::backdrop{background:rgba(15,23,42,.4)}
  .dialog-body{padding:16px}
  .detail-info{grid-template-columns:1fr}
 }
+@media (max-width:480px){
+ .header-inner nav{gap:0;padding:0 8px;justify-content:space-between}
+ .header-inner nav a{padding:0 6px;font-size:13px;gap:4px}
+ .header-inner nav a::after{left:6px;right:6px}
+ #history-count:not(:empty){min-width:18px;padding:0 5px;font-size:11px}
+}
 @media (max-width:400px){
- .account .icon-btn{min-width:36px;min-height:36px}
  .account button.text-link{padding:0 10px;font-size:13px}
  .claim-card-head{flex-direction:column;gap:8px}
  .pay-legend{grid-template-columns:1fr}

@@ -1,6 +1,7 @@
 'use strict';
 const {query}=require('./db');
 const {staff,fail,uuid,requiredDocs}=require('./claims');
+const {activeFile}=require('./active-files');
 function authorize(user){if(!staff(user))fail('Chỉ nhân viên được truy cập chức năng này.',403);}
 async function detail(user,number){
  authorize(user);
@@ -24,7 +25,7 @@ async function detail(user,number){
  SELECT f.DocumentFileId,f.DocumentTypeCode,f.OriginalFileName,ef.FieldCode,ef.RawValue,ef.NormalizedValue,ef.ConfidenceScore,ef.ValueStatus,ef.PageNumber FROM ins.SubmissionDocument sd
  JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId
  CROSS APPLY(SELECT TOP(1) ExtractionRunId,StatusCode FROM ins.ExtractionRun e WHERE e.DocumentFileId=f.DocumentFileId ORDER BY ExtractionRunId DESC)e
- JOIN ins.ExtractedField ef ON ef.ExtractionRunId=e.ExtractionRunId WHERE sd.SubmissionId=@sid AND e.StatusCode='SUCCEEDED';
+ JOIN ins.ExtractedField ef ON ef.ExtractionRunId=e.ExtractionRunId WHERE sd.SubmissionId=@sid AND e.StatusCode='SUCCEEDED' AND ${activeFile('f','@sid')};
  SELECT i.DocumentTypeCode,i.IssueCode,i.Instruction,r.StatusCode,r.RequestedAt FROM ins.SupplementRequest r JOIN ins.SupplementItem i ON i.SupplementRequestId=r.SupplementRequestId WHERE r.ClaimId=@cid ORDER BY r.SupplementRequestId DESC;
  SELECT h.DiseaseCode,h.DeclarationText,h.DeclaredOn FROM ins.HealthDeclaration h JOIN ins.Claim c ON c.PolicyMemberId=h.PolicyMemberId WHERE c.ClaimId=@cid;
  SELECT TOP(1) ApprovedAmount,CurrencyCode,CalculationNote,EnteredAt FROM ins.Settlement WHERE ClaimId=@cid AND IsCurrent=1;
@@ -33,7 +34,7 @@ async function detail(user,number){
  LEFT(e.RawText,30000) RawText,DATALENGTH(e.RawText)/2 TextLength,JSON_QUERY(e.RawResultJson,'$.warnings') Warnings,JSON_QUERY(e.RawResultJson,'$.ai') Ai,JSON_QUERY(e.RawResultJson,'$.qr') Qr,JSON_VALUE(e.RawResultJson,'$.pageCount') PageCount
  FROM ins.SubmissionDocument sd JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId
  CROSS APPLY(SELECT TOP(1) * FROM ins.ExtractionRun e WHERE e.DocumentFileId=f.DocumentFileId ORDER BY ExtractionRunId DESC)e
- WHERE sd.SubmissionId=@sid ORDER BY f.DocumentFileId;
+ WHERE sd.SubmissionId=@sid AND ${activeFile('f','@sid')} ORDER BY f.DocumentFileId;
  SELECT CurrentDataVersion,WorkflowStatus,RowVer FROM ins.Claim WHERE ClaimId=@cid;
  `,{number}).catch(e=>{if(/Claim not found/.test(e.message))fail('Không tìm thấy hồ sơ.',404);throw e;});
  return {policy:sets[0][0]||null,evaluation:sets[1][0]||null,checks:sets[2],comparisons:sets[3],events:sets[4],submissions:sets[5],extractions:sets[6],supplementItems:sets[7],healthDeclarations:sets[8],settlement:sets[9][0]||null,ocrJob:sets[10][0]||null,extractionRuns:sets[11],claimState:sets[12][0]};

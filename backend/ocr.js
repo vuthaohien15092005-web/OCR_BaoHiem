@@ -1,13 +1,31 @@
 'use strict';
 const {spawn}=require('node:child_process');
-const path=require('node:path'),fs=require('node:fs/promises'),crypto=require('node:crypto');
+const os=require('node:os'),path=require('node:path'),fs=require('node:fs/promises'),crypto=require('node:crypto');
 const {query}=require('./db');
 const {fail}=require('./claims');
+const {activeFile}=require('./active-files');
 const root=path.join(__dirname,'..'),uploads=path.join(root,'data/uploads');
 const python=process.env.OCR_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
 const lease=crypto.randomUUID();
-let busy=false,stopped=true,available=false,healthError='',aiInfo=null,timer,scanTimer;
-function runPython(input,timeout=180000){
+const workerCount=Math.max(1,Math.min(8,Number(process.env.OCR_WORKERS)||Math.min(4,Math.max(2,Math.floor((os.cpus().length||4)/4)))));
+const maxJobs=Math.max(1,Math.min(workerCount,Number(process.env.OCR_CONCURRENCY)||2));
+const workers=[],queue=[];
+let activeJobs=0,stopped=true,available=false,healthError='',aiInfo=null,timer,scanTimer,nextReqId=1;
+let queueStats={queued:0,running:0,oldestRequestedAt:null};
+async function refreshQueueStats(){
+ const [rows]=await query(`SELECT
+  SUM(CASE WHEN StatusCode='QUEUED' THEN 1 ELSE 0 END) queued,
+  SUM(CASE WHEN StatusCode='RUNNING' THEN 1 ELSE 0 END) running,
+  MIN(RequestedAt) oldestRequestedAt
+ FROM ins.OcrJob WHERE StatusCode IN('QUEUED','RUNNING')`);
+ const r=rows[0]||{};
+ queueStats={
+  queued:Number(r.queued)||0,
+  running:Number(r.running)||0,
+  oldestRequestedAt:r.oldestRequestedAt?new Date(r.oldestRequestedAt).getTime():null
+ };
+}
+function runPythonOnce(input,timeout=180000){
  return new Promise((resolve,reject)=>{
   const proc=spawn(python,[path.join(root,'ocr/worker.py')],{cwd:root,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8',OMP_THREAD_LIMIT:'2'},stdio:['pipe','pipe','pipe']});
   let output='',settled=false;
@@ -21,36 +39,71 @@ function runPython(input,timeout=180000){
   proc.stdin.on('error',()=>{});proc.stdin.end(JSON.stringify(input));
  });
 }
-// Resident worker: one long-lived Python process keeps Tesseract + the VietOCR model in memory,
-// so only the first document pays the model load. Falls back to one process per file if it dies.
-let resident=null;
-function residentWorker(){
- if(resident&&!resident.dead)return resident;
- const proc=spawn(python,[path.join(root,'ocr/worker.py'),'--serve'],{cwd:root,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8',OMP_THREAD_LIMIT:'2'},stdio:['pipe','pipe','pipe']});
- const worker={proc,dead:false,buffer:'',pending:null};
- proc.stdout.setEncoding('utf8');proc.stderr.resume();proc.stdin.on('error',()=>{});
- proc.stdout.on('data',chunk=>{worker.buffer+=chunk;let i;while((i=worker.buffer.indexOf('\n'))>=0){const line=worker.buffer.slice(0,i);worker.buffer=worker.buffer.slice(i+1);const done=worker.pending;worker.pending=null;if(done)done(line);}});
- const dead=()=>{worker.dead=true;const done=worker.pending;worker.pending=null;if(done)done(null);};
- proc.on('close',dead);proc.on('error',dead);
- resident=worker;return worker;
+function killWorker(w,err){
+ if(w.dead)return;w.dead=true;
+ const idx=workers.indexOf(w);if(idx>=0)workers.splice(idx,1);
+ try{w.proc.kill();}catch{}
+ if(w.current){const task=w.current;w.current=null;clearTimeout(task.deadline);task.reject(err||Error('Tiến trình OCR đã dừng đột ngột.'));}
+ drainQueue();
 }
-function runResident(input,timeout=180000){
+function spawnWorker(){
+ const proc=spawn(python,[path.join(root,'ocr/worker.py'),'--daemon'],{cwd:root,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8',OMP_THREAD_LIMIT:'2'},stdio:['pipe','pipe','pipe']});
+ const w={proc,buf:'',current:null,dead:false};
+ workers.push(w);
+ proc.stdout.setEncoding('utf8');proc.stderr.setEncoding('utf8');proc.stderr.resume();
+ proc.stdin.on('error',()=>killWorker(w,Error('Không gửi được yêu cầu tới tiến trình OCR.')));
+ proc.stdout.on('data',chunk=>{
+  w.buf+=chunk;
+  if(w.buf.length>24*1024*1024)return killWorker(w,Error('Kết quả OCR vượt giới hạn. Vui lòng tách chứng từ.'));
+  let nl;
+  while((nl=w.buf.indexOf('\n'))!==-1){
+   const line=w.buf.slice(0,nl).trim();w.buf=w.buf.slice(nl+1);
+   if(!line||!w.current)continue;
+   const task=w.current;w.current=null;clearTimeout(task.deadline);
+   try{
+    const reply=JSON.parse(line);
+    if(reply.error)task.reject(Error(reply.error));
+    else task.resolve(reply.result);
+   }catch{
+    killWorker(w,Error('Không khởi chạy được OCR hoặc tệp không hợp lệ.'));
+    task.reject(Error('Không khởi chạy được OCR hoặc tệp không hợp lệ.'));
+    return;
+   }
+   drainQueue();
+  }
+ });
+ proc.on('error',()=>killWorker(w,Error('Chưa cấu hình môi trường Python OCR.')));
+ proc.on('close',()=>killWorker(w,Error('Không khởi chạy được OCR hoặc tệp không hợp lệ.')));
+ return w;
+}
+function drainQueue(){
+ while(queue.length){
+  let w=workers.find(x=>!x.dead&&!x.current);
+  if(!w){
+   if(stopped||workers.length>=workerCount)return;
+   w=spawnWorker();
+  }
+  const task=queue.shift();
+  w.current=task;
+  task.deadline=setTimeout(()=>killWorker(w,Error('OCR vượt thời gian cho phép. Hãy gửi ảnh rõ nét hoặc tách PDF.')),task.timeout);
+  try{w.proc.stdin.write(JSON.stringify({...task.input,_id:nextReqId++})+'\n');}
+  catch{killWorker(w,Error('Không gửi được yêu cầu tới tiến trình OCR.'));}
+ }
+}
+function runPython(input,timeout=180000,priority=false){
+ if(stopped)return runPythonOnce(input,timeout);
  return new Promise((resolve,reject)=>{
-  const worker=residentWorker();
-  if(worker.pending)return reject(Error('RESIDENT_BUSY'));
-  const deadline=setTimeout(()=>{worker.pending=null;worker.proc.kill();reject(Error('OCR vượt thời gian cho phép. Hãy gửi ảnh rõ nét hoặc tách PDF.'));},timeout);
-  worker.pending=line=>{clearTimeout(deadline);if(line==null)return reject(Error('RESIDENT_STOPPED'));
-   try{const result=JSON.parse(line);if(result.error)return reject(Error(result.error));resolve(result);}catch{reject(Error('Không đọc được chứng từ.'));}};
-  worker.proc.stdin.write(JSON.stringify(input)+'\n');
+  const task={input,timeout,resolve,reject,deadline:null};
+  if(priority)queue.unshift(task);else queue.push(task);
+  drainQueue();
  });
 }
-async function recognizeFile(input){
- if(process.env.OCR_RESIDENT==='false')return runPython(input);
- try{return await runResident(input);}
- catch(e){if(/^RESIDENT_(BUSY|STOPPED)$/.test(e.message))return runPython(input);throw e;}
+process.once('exit',()=>{for(const w of workers.slice())try{w.proc.kill();}catch{}});
+async function preview(input){const r=await runPython({op:'preview',path:input},30000,true);return Buffer.from(r.jpeg,'base64');}
+function health(){
+ const oldestJobAgeSeconds=queueStats.oldestRequestedAt!=null?Math.max(0,Math.floor((Date.now()-queueStats.oldestRequestedAt)/1000)):null;
+ return {available,engine:'Tesseract 5 / vie+eng'+(aiInfo&&aiInfo.enabled?' + VietOCR ('+aiInfo.model+')':''),ai:aiInfo,local:true,auto:process.env.OCR_AUTO!=='false',workers:workerCount,activeJobs,pendingTasks:queue.length,queueDepth:queueStats.queued+queueStats.running,queuedJobs:queueStats.queued,runningJobs:queueStats.running,oldestJobAgeSeconds,message:healthError||null};
 }
-async function preview(input){const r=await runPython({op:'preview',path:input},30000);return Buffer.from(r.jpeg,'base64');}
-function health(){return {available,engine:'Tesseract 5 / vie+eng'+(aiInfo&&aiInfo.enabled?' + VietOCR ('+aiInfo.model+')':''),ai:aiInfo,local:true,auto:process.env.OCR_AUTO!=='false',message:healthError||null};}
 async function enqueue(number,user=null,force=false){
  if(user&&!['STAFF','ASSESSOR','ADMIN'].includes(user.role))fail('Chỉ nhân viên thẩm định được chạy OCR.',403);
  if(!available)fail('OCR chưa sẵn sàng. Kiểm tra môi trường Python và bộ ngôn ngữ trên máy chủ.',503);
@@ -62,17 +115,20 @@ async function enqueue(number,user=null,force=false){
  IF @cid IS NULL THROW 52201,'Claim not eligible for OCR',1;
  SELECT TOP(1) @sid=SubmissionId FROM ins.ClaimSubmission WHERE ClaimId=@cid ORDER BY SubmissionNo DESC;
  SELECT @job=JobId FROM ins.OcrJob WITH(UPDLOCK,HOLDLOCK) WHERE SubmissionId=@sid;
+ DECLARE @count int=(SELECT COUNT(*) FROM ins.SubmissionDocument sd JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId
+  WHERE sd.SubmissionId=@sid AND ${activeFile('f','@sid')});
  IF @job IS NULL BEGIN
   SET @job=NEWID();
   INSERT ins.OcrJob(JobId,ClaimId,SubmissionId,DataVersion,RequestedBy,FileCount)
-  VALUES(@job,@cid,@sid,@ver,@uid,(SELECT COUNT(*) FROM ins.SubmissionDocument WHERE SubmissionId=@sid));
+  VALUES(@job,@cid,@sid,@ver,@uid,@count);
  END ELSE IF @force=1 AND EXISTS(SELECT 1 FROM ins.OcrJob WHERE JobId=@job AND StatusCode NOT IN('QUEUED','RUNNING'))
-  UPDATE ins.OcrJob SET StatusCode='QUEUED',ProcessedFiles=0,RequestedBy=@uid,RequestedAt=SYSUTCDATETIME(),StartedAt=NULL,CompletedAt=NULL,ErrorMessage=NULL,LeaseOwner=NULL,LeaseUntil=NULL WHERE JobId=@job;
+  UPDATE ins.OcrJob SET StatusCode='QUEUED',ProcessedFiles=0,FileCount=@count,RequestedBy=@uid,RequestedAt=SYSUTCDATETIME(),StartedAt=NULL,CompletedAt=NULL,ErrorMessage=NULL,LeaseOwner=NULL,LeaseUntil=NULL WHERE JobId=@job;
  IF EXISTS(SELECT 1 FROM ins.OcrJob WHERE JobId=@job AND StatusCode='QUEUED')
   UPDATE ins.Claim SET WorkflowStatus='PROCESSING',UpdatedAt=SYSUTCDATETIME() WHERE ClaimId=@cid;
  SELECT JobId,StatusCode,FileCount,ProcessedFiles,AttemptCount FROM ins.OcrJob WHERE JobId=@job;
  COMMIT;`,{number,uid:user?.id||null,force:force?1:0});}
  catch(e){if(/Claim not eligible/.test(e.message))fail('Hồ sơ đang chờ bổ sung, đã hoàn tất hoặc không còn tồn tại. Hãy tải lại dữ liệu.',409);throw e;}
+ refreshQueueStats().catch(()=>{});
  setImmediate(tick);return sets[0][0];
 }
 async function autoQueue(){
@@ -99,17 +155,17 @@ async function saveResult(runId,result){
 }
 async function processJob(job){
  const [files]=await query(`SELECT f.DocumentFileId,f.StorageKey,f.DocumentTypeCode,f.MimeType,CONVERT(varchar(64),f.Sha256,2) Sha256
- FROM ins.SubmissionDocument sd JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId WHERE sd.SubmissionId=@sid ORDER BY f.DocumentFileId`,{sid:job.SubmissionId});
+ FROM ins.SubmissionDocument sd JOIN ins.DocumentFile f ON f.DocumentFileId=sd.DocumentFileId WHERE sd.SubmissionId=@sid AND ${activeFile('f','@sid')} ORDER BY f.DocumentFileId`,{sid:job.SubmissionId});
  let succeeded=0,failed=0,processed=0;
- for(const file of files){
+ await Promise.all(files.map(async file=>{
   const [runs]=await query(`INSERT ins.ExtractionRun(ClaimId,DocumentFileId,EngineType,EngineVersion,StatusCode,OcrJobId)
-   OUTPUT inserted.ExtractionRunId VALUES(@cid,@file,'TESSERACT','claimdesk-phone-ocr-1.0','RUNNING',@job);`,{cid:job.ClaimId,file:file.DocumentFileId,job:job.JobId});
+   OUTPUT inserted.ExtractionRunId VALUES(@cid,@file,'TESSERACT','claimdesk-phone-ocr-1.2','RUNNING',@job);`,{cid:job.ClaimId,file:file.DocumentFileId,job:job.JobId});
   const runId=runs[0].ExtractionRunId;
   try{
    if(!/^[a-f0-9-]{36}\.(png|jpe?g|pdf|xml|heic|heif)$/i.test(file.StorageKey))throw Error('Đường dẫn chứng từ chưa hợp lệ cho OCR.');
    const input=path.join(uploads,file.StorageKey),bytes=await fs.readFile(input);
    if(crypto.createHash('sha256').update(bytes).digest('hex')!==file.Sha256.toLowerCase())throw Error('Tệp đã thay đổi so với lúc tải lên. Vui lòng kiểm tra chứng từ gốc.');
-   const result=await recognizeFile({path:input,category:file.DocumentTypeCode,maxPages:10});
+   const result=await runPython({path:input,category:file.DocumentTypeCode,maxPages:10});
    if(result.warnings.includes('TOO_LITTLE_TEXT'))throw Error('Không đọc được đủ chữ. Vui lòng chụp rõ nội dung hoặc gửi lại bản gốc.');
    await saveResult(runId,result);succeeded++;
   }catch(e){
@@ -119,9 +175,9 @@ async function processJob(job){
    const message=databaseError?'Không lưu được kết quả OCR vào CSDL. Vui lòng liên hệ quản trị hoặc thử đọc lại.':String(e.message).replaceAll(root,'[project]').slice(0,1000);
    await query(`UPDATE ins.ExtractionRun SET StatusCode='FAILED',ErrorMessage=@message,CompletedAt=SYSUTCDATETIME() WHERE ExtractionRunId=@run`,{run:runId,message});
   }
-  processed++;
-  await query(`UPDATE ins.OcrJob SET ProcessedFiles=@processed,LeaseUntil=DATEADD(minute,10,SYSUTCDATETIME()) WHERE JobId=@job AND LeaseOwner=@owner`,{processed,job:job.JobId,owner:lease});
- }
+  const done=++processed;
+  await query(`UPDATE ins.OcrJob SET ProcessedFiles=CASE WHEN ProcessedFiles<@processed THEN @processed ELSE ProcessedFiles END,LeaseUntil=DATEADD(minute,3,SYSUTCDATETIME()) WHERE JobId=@job AND LeaseOwner=@owner`,{processed:done,job:job.JobId,owner:lease});
+ }));
  try{
   const [[current]]=await query('SELECT ClaimNumber,CurrentDataVersion FROM ins.Claim WHERE ClaimId=@cid',{cid:job.ClaimId});
   if(current.CurrentDataVersion===job.DataVersion)await require('./rules').evaluate(current.ClaimNumber,null,{expectedVersion:job.DataVersion});
@@ -146,32 +202,45 @@ async function processJob(job){
 
 }
 async function tick(){
- if(stopped||busy||!available)return;busy=true;let job;
+ if(stopped||!available||activeJobs>=maxJobs)return;
+ activeJobs++;let job;
  try{
   const [jobs]=await query(`;WITH nextJob AS(SELECT TOP(1) * FROM ins.OcrJob WITH(UPDLOCK,READPAST,ROWLOCK)
   WHERE StatusCode='QUEUED' OR (StatusCode='RUNNING' AND LeaseUntil<SYSUTCDATETIME()) ORDER BY RequestedAt)
-  UPDATE nextJob SET StatusCode='RUNNING',AttemptCount=AttemptCount+1,StartedAt=SYSUTCDATETIME(),LeaseOwner=@owner,LeaseUntil=DATEADD(minute,10,SYSUTCDATETIME()),ProcessedFiles=0
+  UPDATE nextJob SET StatusCode='RUNNING',AttemptCount=AttemptCount+1,StartedAt=SYSUTCDATETIME(),LeaseOwner=@owner,LeaseUntil=DATEADD(minute,3,SYSUTCDATETIME()),ProcessedFiles=0
   OUTPUT inserted.*;`,{owner:lease});
   if(!jobs.length)return;job=jobs[0];
+  refreshQueueStats().catch(()=>{});
+  if(activeJobs<maxJobs)setImmediate(tick);
   await query(`UPDATE ins.ExtractionRun SET StatusCode='FAILED',ErrorMessage=N'Đã khôi phục tác vụ sau khi worker gián đoạn.',CompletedAt=SYSUTCDATETIME() WHERE OcrJobId=@job AND StatusCode='RUNNING'`,{job:job.JobId});
   await processJob(job);
  }catch(e){
   console.error('OCR worker:',e.message);
   if(job)await query(`UPDATE ins.OcrJob SET StatusCode='FAILED',ErrorMessage=N'Lỗi tác vụ OCR. Có thể đọc lại từ màn nhân viên.',CompletedAt=SYSUTCDATETIME(),LeaseUntil=NULL WHERE JobId=@job AND LeaseOwner=@owner`,{job:job.JobId,owner:lease}).catch(()=>{});
- }finally{busy=false;}
+ }finally{
+  activeJobs--;
+  if(job)refreshQueueStats().catch(()=>{});
+  if(job&&!stopped&&available)setImmediate(tick);
+ }
 }
 async function start(){
  stopped=false;
  try{
-  await query("SELECT TOP(0) JobId FROM ins.OcrJob");
-  const info=await runPython({op:'health'},30000);available=info.modelsReady;aiInfo=info.ai||null;
+  await query(`UPDATE ins.OcrJob SET StatusCode='QUEUED',LeaseOwner=NULL,LeaseUntil=NULL,ProcessedFiles=0
+   WHERE StatusCode='RUNNING' AND (LeaseOwner IS NULL OR LeaseOwner<>@owner);
+   UPDATE ins.ExtractionRun SET StatusCode='FAILED',ErrorMessage=N'Đã khôi phục tác vụ sau khi máy chủ khởi động lại.',CompletedAt=SYSUTCDATETIME()
+   WHERE StatusCode='RUNNING';`,{owner:lease});
+  const info=await runPython({op:'health',preload:true},60000,true);available=info.modelsReady;aiInfo=info.ai||null;
   if(!available)throw Error('Thiếu bộ ngôn ngữ OCR.');
-  if(aiInfo&&aiInfo.enabled&&process.env.OCR_RESIDENT!=='false')residentWorker(); // load the AI model while the server starts
-  await autoQueue();tick();
-  timer=setInterval(tick,5000);timer.unref();
-  scanTimer=setInterval(()=>autoQueue().catch(e=>console.error('OCR scan:',e.message)),30000);scanTimer.unref();
-  console.log('Offline OCR ready: Vietnamese + English, phone photo preprocessing.');
+  await autoQueue();await refreshQueueStats();tick();
+  timer=setInterval(tick,2000);timer.unref();
+  scanTimer=setInterval(()=>autoQueue().then(refreshQueueStats).catch(e=>console.error('OCR scan:',e.message)),15000);scanTimer.unref();
+  console.log(`Offline OCR ready: Vietnamese + English, ${workerCount} persistent workers, phone photo preprocessing.`);
  }catch(e){available=false;healthError=e.message;console.error('OCR unavailable:',e.message);}
 }
-function stop(){stopped=true;clearInterval(timer);clearInterval(scanTimer);if(resident&&!resident.dead)resident.proc.kill();}
-module.exports={start,stop,enqueue,health,preview,runPython,recognizeFile};
+function stop(){
+ stopped=true;clearInterval(timer);clearInterval(scanTimer);
+ while(queue.length)queue.shift().reject(Error('OCR worker đã dừng.'));
+ for(const w of workers.slice())killWorker(w,Error('OCR worker đã dừng.'));
+}
+module.exports={start,stop,enqueue,health,preview,runPython};

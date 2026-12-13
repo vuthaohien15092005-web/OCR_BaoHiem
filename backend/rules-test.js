@@ -89,6 +89,13 @@ check(outcome(result(x=>{x.docs[0].RawText=x.docs[2].RawText='ĐƠN THUỐC';x.d
 const {validateDocuments}=require('./document-validation');
 const repeated=fixture();repeated.docs[0].RawText=repeated.docs[2].RawText='ĐƠN THUỐC';repeated.docs[0].ContentHash=repeated.docs[2].ContentHash='SAME';
 check(!validateDocuments(repeated.docs,'OUTPATIENT',require('./rule-logic').value).wrong.some(d=>d.type==='PRESCRIPTION'),'Correct prescription is not blamed for being reused in another slot');
+// Explicit replacement retires the old file. Pages sent alongside each other stay active.
+const keptOld=type=>x=>{const old=x.docs.find(d=>d.DocumentTypeCode===type);x.docs.push({...old,DocumentFileId:9});old.Superseded=true;};
+check(outcome(result(x=>x.docs.push({...x.docs[1],DocumentFileId:9})),'R4_3_AMOUNT')==='PASS','A repeated grand total counts once across pages');
+check(outcome(result(keptOld('COST_STATEMENT')),'R4_3_AMOUNT')==='PASS','Superseded statement is not summed again');
+check(outcome(result(keptOld('INVOICE')),'R4_3_AMOUNT')==='PASS','Superseded invoice is not summed again');
+check(result(keptOld('INVOICE')).invoices.length===1,'Superseded invoice gets no invoice snapshot');
+check(outcome(result(x=>{keptOld('COST_STATEMENT')(x);x.docs.find(d=>d.Superseded).StatusCode='FAILED';}),'R4_3_QUALITY')==='PASS','Unreadable replaced file no longer blocks');
 // CK: hợp đồng tạm ngưng/ngoài thời hạn → từ chối ngay cả khi ảnh chứng từ mờ (không bắt khách chụp lại vô ích)
 const blurred=x=>{x.docs.forEach(d=>{d.StatusCode='FAILED';d.fields=[];});};
 check(result(x=>{x.policy.StatusAtEvent='SUSPENDED';blurred(x);}).route==='AUTO_REJECTED','Suspended policy with unreadable images still routes to rejection');

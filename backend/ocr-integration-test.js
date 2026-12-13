@@ -68,7 +68,9 @@ async function run(){
  check(extracted(cost.name,'TOTAL_AMOUNT')?.NormalizedValue==='2500000','cost statement total');
  check(extracted(prescription.name,'PATIENT_NAME')?.NormalizedValue==='Nguyễn Văn An','prescription name');
  check(result.checks.length===18&&JSON.parse(result.evaluation.InputSnapshotJson).automatedRulesExecuted===true,'OCR completion triggers actual saved rule outcomes');
- const [[state]]=await query('SELECT WorkflowStatus FROM ins.Claim WHERE ClaimNumber=@number',{number});check(state.WorkflowStatus==='MANUAL_REVIEW','OCR awaits human review, no auto-approval');
+ const duplicatePaid=result.checks.some(x=>x.RuleCode==='R4_1'&&x.Outcome==='FAIL');
+ const expectedStatus=duplicatePaid?'AUTO_REJECTED':'MANUAL_REVIEW';
+ const [[state]]=await query('SELECT WorkflowStatus FROM ins.Claim WHERE ClaimNumber=@number',{number});check(state.WorkflowStatus===expectedStatus,'OCR awaits human review, no auto-approval (got '+state.WorkflowStatus+', expected '+expectedStatus+')');
  const [[stored]]=await query('SELECT COUNT(*) cnt FROM ins.ExtractedField f JOIN ins.ExtractionRun e ON e.ExtractionRunId=f.ExtractionRunId JOIN ins.Claim c ON c.ClaimId=e.ClaimId WHERE c.ClaimNumber=@number AND f.BoundingBoxJson IS NOT NULL',{number});
  check(stored.cnt>0,'field bounding boxes persisted');
  const blank=await upload('blank.jpg','INVOICE',customer);
