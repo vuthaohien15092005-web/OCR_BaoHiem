@@ -15,5 +15,9 @@ check(flagged / base.length < 0.03, `hồ sơ bình thường bị cảnh báo <
 check(scorePortfolio(base.slice(0, 10)).get('N0').score === null, 'dưới 30 hồ sơ thì không chấm điểm');
 const f = features(odd, base);
 check(f.length === 5 && f.every(Number.isFinite), 'vector đặc trưng đủ 5 chiều, là số hữu hạn');
+const unknown = { ...base[3], claimId: 'U1', memberId: 'MU', bankAccount: 'AU', amount: null };
+const u = scorePortfolio([...base, unknown]).get('U1');
+check(!u.anomalous && u.score < 0.65, `hồ sơ chưa xác định số tiền không bị coi là bất thường (điểm ${u.score})`);
+check(features({ ...odd, amount: 0 }, base, 900000)[0] === Math.log10(900000), 'số tiền 0/trống được gán trung vị danh mục, không phải 0 đồng');
 console.log(`PASS: ${pass}/${total} kiểm thử mô hình bất thường`);
 process.exitCode = pass === total ? 0 : 1;

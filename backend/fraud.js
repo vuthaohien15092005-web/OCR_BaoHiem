@@ -16,7 +16,7 @@ async function portfolio(){
  const [rows]=await query(`SELECT c.ClaimId,c.ClaimNumber,c.WorkflowStatus,c.SubmittedAt,
  COALESCE(CONVERT(varchar(20),c.PolicyMemberId),s.DeclaredMemberNumber) MemberKey,s.DeclaredFullName,
  s.BankCode+':'+s.BankAccountNumber BankKey,s.HospitalName,CONVERT(char(10),COALESCE(s.VisitDate,s.AdmissionDate),23) EventDate,
- CONVERT(char(10),m.CoverageStart,23) CoverageStart,s.ClaimAmount,s.TreatmentType,COALESCE(w.WaitingClass,'COMMON') WaitingClass,q.QrMismatch
+ CONVERT(char(10),m.CoverageStart,23) CoverageStart,COALESCE(NULLIF(s.ClaimAmount,0),inv.InvoiceTotal) ClaimAmount,s.TreatmentType,COALESCE(w.WaitingClass,'COMMON') WaitingClass,q.QrMismatch
  FROM ins.Claim c
  CROSS APPLY(SELECT TOP(1) * FROM ins.ClaimSubmission x WHERE x.ClaimId=c.ClaimId ORDER BY x.SubmissionNo DESC)s
  LEFT JOIN ins.PolicyMember m ON m.PolicyMemberId=c.PolicyMemberId
@@ -25,9 +25,17 @@ async function portfolio(){
  OUTER APPLY(SELECT TOP(1) JSON_QUERY(er.RawResultJson,'$.qr.mismatched') QrMismatch FROM ins.SubmissionDocument sd
   CROSS APPLY(SELECT TOP(1) * FROM ins.ExtractionRun x WHERE x.DocumentFileId=sd.DocumentFileId ORDER BY x.ExtractionRunId DESC)er
   WHERE sd.SubmissionId=s.SubmissionId AND er.StatusCode='SUCCEEDED' AND TRY_CONVERT(int,JSON_VALUE(er.RawResultJson,'$.qr.mismatchCount'))>0)q
+ -- Khách hàng không nhập số tiền yêu cầu (ClaimAmount để trống): lấy tổng tiền OCR đọc trên hóa đơn,
+ -- ưu tiên giá trị nhân viên đã sửa. Chưa có kết quả OCR thì để trống (mô hình coi là chưa xác định, không phải 0 đồng).
+ OUTER APPLY(SELECT SUM(TRY_CONVERT(decimal(19,2),COALESCE(fc.NewValue,ef.NormalizedValue))) InvoiceTotal
+  FROM ins.SubmissionDocument sd JOIN ins.DocumentFile d ON d.DocumentFileId=sd.DocumentFileId AND d.DocumentTypeCode='INVOICE'
+  CROSS APPLY(SELECT TOP(1) x.ExtractionRunId FROM ins.ExtractionRun x WHERE x.DocumentFileId=sd.DocumentFileId AND x.StatusCode='SUCCEEDED' ORDER BY x.ExtractionRunId DESC)er
+  JOIN ins.ExtractedField ef ON ef.ExtractionRunId=er.ExtractionRunId AND ef.FieldCode='TOTAL_AMOUNT' AND ef.OccurrenceNo=1 AND ef.ValueStatus<>'INVALID'
+  OUTER APPLY(SELECT TOP(1) NewValue FROM ins.FieldCorrection WHERE ExtractedFieldId=ef.ExtractedFieldId ORDER BY FieldCorrectionId DESC)fc
+  WHERE sd.SubmissionId=s.SubmissionId)inv
  WHERE c.WorkflowStatus<>'DRAFT'`);
  const claims=rows.map(r=>({claimId:r.ClaimNumber,memberId:r.MemberKey,bankAccount:r.BankKey,hospital:String(r.HospitalName||'').trim().toLocaleUpperCase('vi'),
-  visitDate:r.EventDate,policyEffectiveDate:r.CoverageStart,diseaseGroup:r.WaitingClass==='SPECIAL'?'SPECIAL':'NORMAL',amount:Number(r.ClaimAmount),
+  visitDate:r.EventDate,policyEffectiveDate:r.CoverageStart,diseaseGroup:r.WaitingClass==='SPECIAL'?'SPECIAL':'NORMAL',amount:Number(r.ClaimAmount)>0?Number(r.ClaimAmount):null,
   name:r.DeclaredFullName,status:r.WorkflowStatus,submittedAt:r.SubmittedAt,treatment:r.TreatmentType,qrMismatches:parseList(r.QrMismatch)}));
  const ml=scorePortfolio(claims);
  const data={claims,ml,byId:new Map(claims.map(c=>[c.claimId,c]))};
@@ -51,8 +59,7 @@ async function forClaim(user,number){
 async function dashboard(user){
  authorize(user);
  const data=await portfolio();
- const sets=await query(`SELECT WorkflowStatus,COUNT(*) Claims,SUM(s.ClaimAmount) Amount FROM ins.Claim c
- CROSS APPLY(SELECT TOP(1) ClaimAmount FROM ins.ClaimSubmission x WHERE x.ClaimId=c.ClaimId ORDER BY x.SubmissionNo DESC)s WHERE c.WorkflowStatus<>'DRAFT' GROUP BY WorkflowStatus;
+ const sets=await query(`SELECT WorkflowStatus,COUNT(*) Claims FROM ins.Claim c WHERE c.WorkflowStatus<>'DRAFT' GROUP BY WorkflowStatus;
  SELECT AutoRoute,COUNT(*) Claims FROM(SELECT e.AutoRoute,ROW_NUMBER() OVER(PARTITION BY e.ClaimId ORDER BY e.EvaluationRunId DESC) rn FROM ins.EvaluationRun e WHERE e.AutoRoute IS NOT NULL)x WHERE rn=1 GROUP BY AutoRoute;
  SELECT COUNT(DISTINCT ClaimId) Supplemented FROM ins.SupplementRequest;
  SELECT COUNT(*) Runs,AVG(CAST(DATEDIFF(millisecond,StartedAt,CompletedAt) AS float))/1000 AvgSeconds,AVG(ConfidenceScore) AvgConfidence,
@@ -71,7 +78,8 @@ async function dashboard(user){
    visitDate:claim.visitDate,codes:signals.map(s=>s.code),reasons:signals.map(s=>s.reason),score:anomaly?.score??null,anomalous:!!anomaly?.anomalous,topFactors:anomaly?.topFactors||[]});
  }
  flagged.sort((a,b)=>(b.codes.length+(b.anomalous?1:0))-(a.codes.length+(a.anomalous?1:0))||(b.score||0)-(a.score||0));
- const statusRows=sets[0],total=statusRows.reduce((s,r)=>s+r.Claims,0);
+ const amountByStatus=new Map();for(const c of data.claims)amountByStatus.set(c.status,(amountByStatus.get(c.status)||0)+(c.amount||0));
+ const statusRows=sets[0].map(r=>({...r,Amount:amountByStatus.get(r.WorkflowStatus)||0})),total=statusRows.reduce((s,r)=>s+r.Claims,0);
  const ocrRow=sets[3][0]||{},paid=sets[4][0]||{};
  return {generatedAt:new Date().toISOString(),totals:{claims:total,claimedAmount:statusRows.reduce((s,r)=>s+Number(r.Amount||0),0),paidClaims:paid.PaidClaims||0,paidAmount:Number(paid.PaidAmount||0)},
   byStatus:statusRows.map(r=>({status:r.WorkflowStatus,claims:r.Claims,amount:Number(r.Amount||0)})),

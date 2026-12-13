@@ -17,7 +17,10 @@ const FEATURES = [
 ];
 
 /** Đặc trưng của một hồ sơ, chỉ dùng các hồ sơ nộp trước nó (không nhìn trước tương lai). */
-function features(claim, history) {
+// Số tiền chưa xác định (khách không nhập, OCR chưa đọc được tổng tiền hóa đơn) thì không phải là "0 đồng":
+// gán bằng trung vị của danh mục để đặc trưng số tiền trung tính, và không dùng số tiền để giải thích.
+const known = (v) => Number(v) > 0;
+function features(claim, history, fallbackAmount = 1000000) {
   const prior = history.filter((c) => c.claimId !== claim.claimId && days(c.visitDate, claim.visitDate) >= 0);
   const within = (c, w) => days(c.visitDate, claim.visitDate) <= w;
   const persons = new Set([claim.memberId]);
@@ -27,12 +30,13 @@ function features(claim, history) {
   const base = hosp.filter((c) => { const d = days(c.visitDate, claim.visitDate); return d > 30 && d <= 120; }).length / 3;
   const amounts = hosp.map((c) => Number(c.amount) || 0).filter((v) => v > 0).sort((a, b) => a - b);
   const hospMedian = amounts.length >= 5 ? amounts[Math.floor(amounts.length / 2)] : null;
-  const amount = Math.max(1, Number(claim.amount) || 1);
+  const hasAmount = known(claim.amount);
+  const amount = hasAmount ? Number(claim.amount) : fallbackAmount;
   return [
     Math.log10(amount),
     persons.size,
     recent / (base + 1),
-    hospMedian ? Math.log10(amount / hospMedian) : 0,
+    hasAmount && hospMedian ? Math.log10(amount / hospMedian) : 0,
     prior.filter((c) => c.memberId === claim.memberId && within(c, 30)).length + 1,
   ];
 }
@@ -80,7 +84,7 @@ function score(model, x) {
 const vnd = (v) => new Intl.NumberFormat('vi-VN').format(Math.round(v / 1000) * 1000) + ' ₫';
 function describe(key, v, med) {
   switch (key) {
-    case 'logAmount': return `Số tiền yêu cầu ${vnd(10 ** v)}, trung vị danh mục ${vnd(10 ** med)}`;
+    case 'logAmount': return `Tổng tiền hóa đơn ${vnd(10 ** v)}, trung vị danh mục ${vnd(10 ** med)}`;
     case 'amountVsHospital': return `Số tiền gấp ${(10 ** v).toFixed(1)} lần trung vị của cùng cơ sở y tế`;
     case 'accountPersons': return `${v} người dùng chung tài khoản nhận tiền (thông thường ${med})`;
     case 'hospitalSurge': return `Cơ sở y tế có số hồ sơ 30 ngày gấp ${v.toFixed(1)} lần bình quân (thông thường ${med.toFixed(1)})`;
@@ -89,7 +93,7 @@ function describe(key, v, med) {
 }
 
 /** Giải thích: đặc trưng nào lệch xa trung vị danh mục nhất (đo bằng số lần độ lệch tuyệt đối trung vị). */
-function explain(rows, x) {
+function explain(rows, x, hasAmount = true) {
   return FEATURES.map(([key, label], d) => {
     const col = rows.map((r) => r[d]).sort((a, b) => a - b);
     const med = col[Math.floor(col.length / 2)];
@@ -97,7 +101,7 @@ function explain(rows, x) {
     // MAD = 0 khi hơn nửa danh mục cùng một giá trị (ví dụ 1 người / 1 tài khoản): dùng độ lệch trung bình thay thế.
     const mad = dev[Math.floor(col.length / 2)] || dev.reduce((s, v) => s + v, 0) / dev.length || 1;
     return { key, label, text: describe(key, x[d], med), value: Math.round(x[d] * 100) / 100, median: Math.round(med * 100) / 100, deviation: Math.round((Math.abs(x[d] - med) / mad) * 10) / 10 };
-  }).sort((a, b) => b.deviation - a.deviation).slice(0, 2);
+  }).filter((f) => hasAmount || !f.key.toLowerCase().includes('amount')).sort((a, b) => b.deviation - a.deviation).slice(0, 2);
 }
 
 /**
@@ -105,13 +109,15 @@ function explain(rows, x) {
  * @returns Map claimId -> {score, anomalous, topFactors}
  */
 function scorePortfolio(claims, { threshold = 0.65, ...opts } = {}) {
-  const rows = claims.map((cl) => features(cl, claims));
+  const amounts = claims.map((cl) => Number(cl.amount)).filter((v) => v > 0).sort((a, b) => a - b);
+  const fallback = amounts.length ? amounts[Math.floor(amounts.length / 2)] : 1000000;
+  const rows = claims.map((cl) => features(cl, claims, fallback));
   const out = new Map();
   if (rows.length < 30) { claims.forEach((cl) => out.set(cl.claimId, { score: null, anomalous: false, topFactors: [], note: 'Cần tối thiểu 30 hồ sơ để huấn luyện' })); return out; }
   const model = train(rows, opts);
   claims.forEach((cl, i) => {
     const s = score(model, rows[i]);
-    out.set(cl.claimId, { score: Math.round(s * 1000) / 1000, anomalous: s >= threshold, topFactors: s >= threshold ? explain(rows, rows[i]) : [] });
+    out.set(cl.claimId, { score: Math.round(s * 1000) / 1000, anomalous: s >= threshold, topFactors: s >= threshold ? explain(rows, rows[i], known(cl.amount)) : [] });
   });
   return out;
 }
